@@ -31,6 +31,8 @@ USER studio
 
 # 7. Hosting sites (Render) choose the port through $PORT; 8000 when run locally.
 #    0.0.0.0 = accept connections from outside the container.
+#    --proxy-headers: behind Render's proxy, read the visitor's real IP from
+#    X-Forwarded-For, so the rate limit counts each visitor, not the proxy.
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,os; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8000\")}/health')"
-CMD ["sh", "-c", "uvicorn studio.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn studio.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
