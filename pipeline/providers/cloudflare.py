@@ -52,12 +52,15 @@ def model_info(model: str) -> ImageModel:
         raise PermanentError(f"unknown image model {model!r}; known: {sorted(MODELS)}") from None
 
 
-def _headers() -> dict:
-    return {"Authorization": f"Bearer {config.get_secret('CLOUDFLARE_API_TOKEN')}"}
+def _headers(creds: dict | None = None) -> dict:
+    """creds: {"account_id", "api_token"} for one caller (BYOK); None = the .env keys."""
+    token = (creds or {}).get("api_token") or config.get_secret("CLOUDFLARE_API_TOKEN")
+    return {"Authorization": f"Bearer {token}"}
 
 
-def _base() -> str:
-    return API.format(account=config.get_secret("CLOUDFLARE_ACCOUNT_ID"))
+def _base(creds: dict | None = None) -> str:
+    account = (creds or {}).get("account_id") or config.get_secret("CLOUDFLARE_ACCOUNT_ID")
+    return API.format(account=account)
 
 
 def search_models(term: str) -> list[str]:
@@ -78,11 +81,13 @@ def image_format(data: bytes) -> str:
 
 
 def text_to_image(*, model: str, prompt: str, params: dict, out_path: Path,
-                  references: list[Path] = ()) -> dict:
+                  references: list[Path] = (), creds: dict | None = None) -> dict:
     """Run a FLUX model and write the image. Returns info for logging.
 
     params may hold width/height/steps; references are image files to condition on.
     Anything the model cannot honour is refused rather than silently ignored.
+    creds: one caller's own {"account_id", "api_token"} (BYOK); None uses the .env keys.
+    The keys are only used for this request: never stored, cached or logged.
     """
     info = model_info(model)
     if references and len(references) > info.max_references:
@@ -90,15 +95,15 @@ def text_to_image(*, model: str, prompt: str, params: dict, out_path: Path,
     if not info.supports_size and ({"width", "height"} & set(params)):
         raise PermanentError(f"{model} does not accept width/height")
 
-    url = f"{_base()}/run/{model}"
+    url = f"{_base(creds)}/run/{model}"
     if info.multipart:
         files = {"prompt": (None, prompt)}
         files |= {k: (None, str(v)) for k, v in params.items()}
         for i, ref in enumerate(references):
             files[f"input_image_{i}"] = (Path(ref).name, Path(ref).read_bytes(), "image/jpeg")
-        r = requests.post(url, files=files, headers=_headers(), timeout=TIMEOUT_S)
+        r = requests.post(url, files=files, headers=_headers(creds), timeout=TIMEOUT_S)
     else:
-        r = requests.post(url, json={"prompt": prompt, **params}, headers=_headers(),
+        r = requests.post(url, json={"prompt": prompt, **params}, headers=_headers(creds),
                           timeout=TIMEOUT_S)
     if r.status_code >= 400:  # keep Cloudflare's explanation (e.g. a rejected field) in the log
         raise requests.HTTPError(f"HTTP {r.status_code}: {r.text[:400]}", response=r)
