@@ -29,6 +29,9 @@ def test_focus_moves_the_window_but_never_outside_the_image():
     ("slow push-in, mist drifting", (1.0, 1.10), (0.5, 0.5)),
     ("slow pull-back, smoke rising", (1.12, 1.0), (0.5, 0.5)),
     ("slow pan left to right, cattle walking", (1.12, 1.12), (0.42, 0.58)),
+    ("slow pan right to left, river flowing", (1.12, 1.12), (0.58, 0.42)),   # once read as L->R
+    ("pan right, then hold", (1.12, 1.12), (0.42, 0.58)),
+    ("pan left", (1.12, 1.12), (0.58, 0.42)),
     ("camera static, bees moving", (1.0, 1.04), (0.5, 0.5)),
 ])
 def test_move_is_read_from_the_motion_prompt(prompt, zoom, drift):
