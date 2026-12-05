@@ -15,18 +15,20 @@ API_VERSION = "v1beta"
 _client = None
 
 
+def make_client(api_key: str):
+    """A new client for one key. The SDK defaults to the stable v1 API, which rejects
+    speechConfig / speechMetadata; speech generation lives on v1beta (FAILURES.md F-06)."""
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version=API_VERSION))
+
+
 def client():
+    """The process-wide client for the .env key (the CLI). Never used for a caller's own key."""
     global _client
     if _client is None:
-        from google import genai
-        from google.genai import types
-
-        # The SDK defaults to the stable v1 API, which rejects speechConfig / speechMetadata.
-        # Speech generation lives on v1beta (FAILURES.md F-06).
-        _client = genai.Client(
-            api_key=config.get_secret("GEMINI_API_KEY"),
-            http_options=types.HttpOptions(api_version=API_VERSION),
-        )
+        _client = make_client(config.get_secret("GEMINI_API_KEY"))
     return _client
 
 
@@ -71,9 +73,13 @@ def build_tts_contents(text: str, style: str | None, style_mode: str):
 
 def synthesize(
     *, model: str, text: str, voice_name: str, style: str | None, style_mode: str,
-    language_code: str | None, out_path: Path,
+    language_code: str | None, out_path: Path, api_key: str | None = None,
 ) -> dict:
-    """Speak `text` and write a WAV file. Returns info about the audio for logging."""
+    """Speak `text` and write a WAV file. Returns info about the audio for logging.
+
+    api_key: one caller's own key (BYOK). It gets a fresh client for this call only, so
+    it is never cached, shared with another caller, or logged. None uses the .env key.
+    """
     from google.genai import types
 
     speech = types.SpeechConfig(
@@ -82,7 +88,8 @@ def synthesize(
         ),
         language_code=language_code,
     )
-    response = client().models.generate_content(
+    api = make_client(api_key) if api_key else client()
+    response = api.models.generate_content(
         model=model,
         contents=build_tts_contents(text, style, style_mode),
         config=types.GenerateContentConfig(response_modalities=["AUDIO"], speech_config=speech),
