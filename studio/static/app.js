@@ -4,7 +4,7 @@
 "use strict";
 
 // The YouTube link of the full film. Leave empty to hide the "Watch" button.
-const FILM_URL = "";
+const FILM_URL = "https://youtube.com/shorts/QUpR2UOz3KM";
 
 const MOTION_LABELS = {
   "push-in": "Slow push-in",
