@@ -1,0 +1,96 @@
+"""Geter Studio: the film's portfolio page plus a live, bring-your-own-key mini-studio.
+
+Run locally:   uvicorn studio.main:app --reload        then open http://127.0.0.1:8000
+API docs:      http://127.0.0.1:8000/docs
+"""
+from __future__ import annotations
+
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from pipeline.common.storyboard import load_storyboard
+
+from . import runner
+from .models import LogRow, ShotRequest, ShotResult
+
+STATIC = Path(__file__).parent / "static"
+RATE_LIMIT = 6            # live shots per visitor...
+RATE_WINDOW_S = 600       # ...per 10 minutes (they use their own keys, but our server is small)
+
+app = FastAPI(title="Geter Studio",
+              description="One shot of the ገጠር – Geter pipeline, live, with your own keys.")
+runner.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.mount("/files", StaticFiles(directory=runner.CACHE_DIR), name="files")
+
+_recent: dict[str, deque] = defaultdict(deque)
+
+
+def rate_limit(request: Request) -> None:
+    """A tiny in-memory limiter: enough to stop one visitor hammering a free server."""
+    ip = request.client.host if request.client else "unknown"
+    now, hits = time.time(), _recent[ip]
+    while hits and now - hits[0] > RATE_WINDOW_S:
+        hits.popleft()
+    if len(hits) >= RATE_LIMIT:
+        raise HTTPException(429, "Too many shots: please wait a few minutes.")
+    hits.append(now)
+
+
+def provider_factory():
+    """Returns the function that binds the real providers to a visitor's keys.
+    Tests override this dependency with fakes, so no real API is ever called."""
+    return runner.provider_closures
+
+
+def file_url(path: Path) -> str:
+    return "/files/" + path.relative_to(runner.CACHE_DIR).as_posix()
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/api/demo")
+def demo():
+    """What the real film did for shot s01: no key needed."""
+    s01 = load_storyboard()["shots"][0]
+    return {
+        "image_prompt": s01["image_prompt"],
+        "narration_text": s01["narration"]["text"],
+        "subtitle": s01["narration"]["subtitle_en"],
+        "image_url": "/static/demo/s01.jpg",
+        "audio_url": "/static/demo/s01.mp3",
+        "log": [{"stage": "keyframes", "status": "ok", "latency_s": 17.0},
+                {"stage": "keyframes", "status": "cache_hit", "latency_s": 0.0}],
+    }
+
+
+@app.post("/api/shot", response_model=ShotResult, dependencies=[Depends(rate_limit)])
+def shot(req: ShotRequest, bind=Depends(provider_factory)) -> ShotResult:
+    """Make one keyframe and one narration line with the visitor's own keys.
+
+    A plain `def` on purpose: FastAPI runs it in a worker thread, so a slow
+    model call never blocks other visitors.
+    """
+    secrets = [req.gemini_api_key.get_secret_value(), req.cloudflare_account_id.get_secret_value(),
+               req.cloudflare_api_token.get_secret_value()]
+    generate, synthesize = bind(*secrets)
+    try:
+        out = runner.run_one_shot(req.image_prompt, req.narration_text, generate=generate,
+                                  synthesize=synthesize, secrets=secrets)
+    except runner.StudioError as e:
+        raise HTTPException(502, str(e)) from None
+    return ShotResult(image_url=file_url(out["image"]), audio_url=file_url(out["audio"]),
+                      log=[LogRow(**row) for row in out["log"]], seconds=out["seconds"])

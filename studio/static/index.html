@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geter Studio</title>
+<style>
+  body{font:16px/1.5 system-ui,"Noto Sans Ethiopic",sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;background:#f7f3ec;color:#1f150e}
+  h1{margin:0 0 4px}.mute{color:#6a5848}
+  form,.out{background:#fff;border:1px solid #dccfbe;border-radius:12px;padding:16px;margin:16px 0}
+  label{display:block;font-weight:600;margin-top:10px}
+  input,textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid #dccfbe;border-radius:8px}
+  button{margin-top:12px;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:#9a6410;color:#fff;font-weight:700;cursor:pointer}
+  img{max-width:100%;border-radius:8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #eee;padding:4px;text-align:left}
+</style>
+</head>
+<body>
+<h1>Geter Studio</h1>
+<p class="mute">Working draft. The full portfolio page comes in Phase 6. API docs: <a href="/docs">/docs</a></p>
+
+<button id="demo">Show the film's real shot s01 (no key)</button>
+
+<form id="f">
+  <label>Picture prompt <input name="image_prompt" required maxlength="400" value="a quiet green valley at dawn, a thin column of smoke rising from one thatched roof"></label>
+  <label>Amharic line <textarea name="narration_text" required maxlength="300">ያደግኩት ገጠር ነው።</textarea></label>
+  <label>Gemini API key <input name="gemini_api_key" type="password" required autocomplete="off"></label>
+  <label>Cloudflare account ID <input name="cloudflare_account_id" type="password" required autocomplete="off"></label>
+  <label>Cloudflare API token <input name="cloudflare_api_token" type="password" required autocomplete="off"></label>
+  <p class="mute">Your keys are used for this one request only: never stored or logged.</p>
+  <button>Make this shot</button>
+</form>
+
+<div class="out" id="out" hidden></div>
+
+<script>
+{
+const out = document.getElementById('out');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function show(r){
+  out.hidden = false;
+  out.innerHTML = `<img src="${esc(r.image_url)}" alt="generated keyframe">
+    <audio controls src="${esc(r.audio_url)}" style="width:100%;margin-top:8px"></audio>
+    <table><tr><th>stage</th><th>status</th><th>seconds</th></tr>${
+      r.log.map(l => `<tr><td>${esc(l.stage)}</td><td>${esc(l.status)}</td><td>${esc(l.latency_s)}</td></tr>`).join('')}</table>
+    ${r.seconds != null ? `<p class="mute">Total ${esc(r.seconds)} s</p>` : ''}`;
+}
+document.getElementById('demo').onclick = async () => show(await (await fetch('/api/demo')).json());
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  out.hidden = false; out.textContent = 'Working… (about 20–40 seconds the first time)';
+  const body = Object.fromEntries(new FormData(e.target));
+  const r = await fetch('/api/shot', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const data = await r.json();
+  if (r.ok) show(data); else out.textContent = 'Error: ' + (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+};
+}
+</script>
+</body>
+</html>
