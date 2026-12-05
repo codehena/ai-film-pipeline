@@ -1,0 +1,12 @@
+# Render "Blueprint": tells Render how to run Geter Studio from this repo.
+# Render builds the Dockerfile, starts the container, and checks /health.
+# No keys are set here: visitors bring their own in the studio form.
+services:
+  - type: web
+    name: geter-studio
+    runtime: docker
+    plan: free                # free tier: sleeps after ~15 min idle, wakes on the next visit (~1 min)
+    region: frankfurt         # the closest Render region to Ethiopia
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true          # every merge to master redeploys the site
