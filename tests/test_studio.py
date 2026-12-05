@@ -68,6 +68,35 @@ def test_demo_needs_no_key_and_its_files_exist(studio):
     assert fakes.calls == []                  # the demo never calls a model
 
 
+def test_film_lists_all_ten_shots_with_their_files_and_moves(studio):
+    client, fakes, _ = studio
+    film = client.get("/api/film").json()
+    assert [s["id"] for s in film["shots"]] == [f"s{i:02d}" for i in range(1, 11)]
+    for s in film["shots"]:
+        assert s["text"] and s["subtitle"]
+        assert client.get(s["still_url"]).status_code == 200
+        assert client.get(s["audio_url"]).status_code == 200
+        assert len(s["move"]["zoom"]) == 2 and len(s["move"]["drift"]) == 2
+    assert fakes.calls == []
+
+
+def test_motion_choices_match_the_films_render_moves(studio):
+    client, _, _ = studio
+    motions = client.get("/api/film").json()["motions"]
+    assert motions["push-in"]["zoom"] == [1.0, 1.1]
+    assert motions["pan left to right"]["drift"] == [0.42, 0.58]
+    assert motions["pan right to left"]["drift"] == [0.58, 0.42]   # not a copy of L->R
+    assert motions["pull-back"]["zoom"] == [1.12, 1.0]
+
+
+def test_page_loads_its_script_and_styles(studio):
+    client, _, _ = studio
+    home = client.get("/").text
+    assert "/static/app.js" in home and "/static/styles.css" in home
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/styles.css").status_code == 200
+
+
 def test_a_shot_makes_one_image_and_one_line_with_the_callers_keys(studio):
     client, fakes, cache = studio
     r = client.post("/api/shot", json=SHOT)

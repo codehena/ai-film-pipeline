@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from pipeline.common.storyboard import load_storyboard
+from pipeline.render import move_for
 
 from . import runner
 from .models import LogRow, ShotRequest, ShotResult
@@ -62,6 +63,18 @@ def health():
     return {"status": "ok"}
 
 
+def move_dict(shot: dict) -> dict:
+    """The film's Ken Burns move for a shot, as numbers the browser can animate."""
+    m = move_for(shot)
+    return {"zoom": list(m.zoom), "drift": list(m.drift)}
+
+
+# The motion choices offered to visitors: the same words the film's motion_prompt uses,
+# so the browser plays exactly the move FFmpeg would render for that word.
+MOTIONS = {name: move_dict({"video": {}, "motion_prompt": name})
+           for name in ("push-in", "pull-back", "pan left to right", "pan right to left", "static")}
+
+
 @app.get("/api/demo")
 def demo():
     """What the real film did for shot s01: no key needed."""
@@ -70,10 +83,30 @@ def demo():
         "image_prompt": s01["image_prompt"],
         "narration_text": s01["narration"]["text"],
         "subtitle": s01["narration"]["subtitle_en"],
+        "move": move_dict(s01),
         "image_url": "/static/demo/s01.jpg",
         "audio_url": "/static/demo/s01.mp3",
         "log": [{"stage": "keyframes", "status": "ok", "latency_s": 17.0},
                 {"stage": "keyframes", "status": "cache_hit", "latency_s": 0.0}],
+    }
+
+
+@app.get("/api/film")
+def film():
+    """Everything the page shows about the film, read from the real storyboard."""
+    board = load_storyboard()
+    return {
+        "title": board["title"],
+        "logline": board["logline"],
+        "motions": MOTIONS,
+        "shots": [{"id": s["id"],
+                   "still_url": f"/static/film/{s['id']}.jpg",
+                   "audio_url": f"/static/film/{s['id']}.mp3",   # the film's own narration
+                   "image_prompt": s["image_prompt"],
+                   "motion_prompt": s["motion_prompt"],
+                   "move": move_dict(s),
+                   "text": s["narration"]["text"],
+                   "subtitle": s["narration"]["subtitle_en"]} for s in board["shots"]],
     }
 
 

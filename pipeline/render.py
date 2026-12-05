@@ -146,9 +146,14 @@ def move_for(shot: dict) -> Move:
     m = shot["motion_prompt"].lower()
     if "pull-back" in m or "pull back" in m or "zoom out" in m:
         return Move((1.12, 1.0), (0.5, 0.5))
-    if "left to right" in m or "pan right" in m:
+    # Full phrases first: "pan right to left" also contains "pan right"
+    if "left to right" in m:
         return Move((1.12, 1.12), (0.42, 0.58))
-    if "right to left" in m or "pan left" in m:
+    if "right to left" in m:
+        return Move((1.12, 1.12), (0.58, 0.42))
+    if "pan right" in m:
+        return Move((1.12, 1.12), (0.42, 0.58))
+    if "pan left" in m:
         return Move((1.12, 1.12), (0.58, 0.42))
     if "static" in m:
         return Move((1.0, 1.04), (0.5, 0.5))      # a breath of movement, not a frozen frame

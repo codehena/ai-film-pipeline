@@ -3,57 +3,196 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Geter Studio</title>
-<style>
-  body{font:16px/1.5 system-ui,"Noto Sans Ethiopic",sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;background:#f7f3ec;color:#1f150e}
-  h1{margin:0 0 4px}.mute{color:#6a5848}
-  form,.out{background:#fff;border:1px solid #dccfbe;border-radius:12px;padding:16px;margin:16px 0}
-  label{display:block;font-weight:600;margin-top:10px}
-  input,textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid #dccfbe;border-radius:8px}
-  button{margin-top:12px;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:#9a6410;color:#fff;font-weight:700;cursor:pointer}
-  img{max-width:100%;border-radius:8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #eee;padding:4px;text-align:left}
-</style>
+<title>ገጠር – Geter · an AI short film and its open pipeline</title>
+<meta name="description" content="A 70-second Amharic AI short film about growing up in the Ethiopian countryside, and the open, tested pipeline that made it. Try one shot live with your own free keys.">
+<meta property="og:title" content="ገጠር – Geter · AI short film + live studio">
+<meta property="og:description" content="Growing up in the green Ethiopian countryside, told in Amharic. Made with an open, tested AI pipeline you can try live.">
+<meta property="og:image" content="/static/film/s01.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Sans+Ethiopic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<h1>Geter Studio</h1>
-<p class="mute">Working draft. The full portfolio page comes in Phase 6. API docs: <a href="/docs">/docs</a></p>
 
-<button id="demo">Show the film's real shot s01 (no key)</button>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><span class="am">ገጠር</span> Geter Studio</a>
+    <nav>
+      <a href="#film">The film</a>
+      <a href="#how">How it works</a>
+      <a href="#make">Make your own</a>
+      <a class="cta" href="#studio"><b>Try it live</b></a>
+    </nav>
+  </div>
+</header>
 
-<form id="f">
-  <label>Picture prompt <input name="image_prompt" required maxlength="400" value="a quiet green valley at dawn, a thin column of smoke rising from one thatched roof"></label>
-  <label>Amharic line <textarea name="narration_text" required maxlength="300">ያደግኩት ገጠር ነው።</textarea></label>
-  <label>Gemini API key <input name="gemini_api_key" type="password" required autocomplete="off"></label>
-  <label>Cloudflare account ID <input name="cloudflare_account_id" type="password" required autocomplete="off"></label>
-  <label>Cloudflare API token <input name="cloudflare_api_token" type="password" required autocomplete="off"></label>
-  <p class="mute">Your keys are used for this one request only: never stored or logged.</p>
-  <button>Make this shot</button>
-</form>
+<main>
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <div class="kicker">AI short film · Amharic · 70 seconds</div>
+      <h1><span class="am">ገጠር</span>Growing up in the countryside</h1>
+      <p class="lead">A short film about two brothers in the green Ethiopian countryside, in a home that always had coffee and was never empty. Every picture, the voice and the music were made by AI models, driven by one open, tested pipeline.</p>
+      <p class="mute small">Press play: this is the film's first shot, with its real Amharic narration and its real camera move.</p>
+      <div class="actions">
+        <a class="btn btn-gold" href="#studio">Make your own shot</a>
+        <a class="btn btn-line" id="watch" href="#" target="_blank" rel="noopener" hidden>Watch the full film</a>
+        <a class="btn btn-line" href="https://github.com/codehena/ai-film-pipeline" target="_blank" rel="noopener">Code on GitHub</a>
+      </div>
+    </div>
+    <div class="player" id="hero-player"></div>
+  </div>
+</section>
 
-<div class="out" id="out" hidden></div>
+<!-- ============ THE FILM ============ -->
+<section id="film">
+  <div class="wrap">
+    <div class="film-head">
+      <div>
+        <div class="kicker">The film, shot by shot</div>
+        <h2>Ten shots, one continuous voice</h2>
+        <p class="lead">Each picture is one AI keyframe that the pipeline moves like a camera. Click any shot to play it above with its own narration, or play them all in order.</p>
+      </div>
+      <button class="btn btn-gold" id="play-all" type="button">▶ Play all 10 shots</button>
+    </div>
+    <div class="strip" id="strip" aria-label="The film's ten shots"></div>
+    <p class="mute small">Played here without the music. The full film, with its score and both 16:9 and 9:16 cuts, is on YouTube.</p>
+  </div>
+</section>
 
-<script>
-{
-const out = document.getElementById('out');
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function show(r){
-  out.hidden = false;
-  out.innerHTML = `<img src="${esc(r.image_url)}" alt="generated keyframe">
-    <audio controls src="${esc(r.audio_url)}" style="width:100%;margin-top:8px"></audio>
-    <table><tr><th>stage</th><th>status</th><th>seconds</th></tr>${
-      r.log.map(l => `<tr><td>${esc(l.stage)}</td><td>${esc(l.status)}</td><td>${esc(l.latency_s)}</td></tr>`).join('')}</table>
-    ${r.seconds != null ? `<p class="mute">Total ${esc(r.seconds)} s</p>` : ''}`;
-}
-document.getElementById('demo').onclick = async () => show(await (await fetch('/api/demo')).json());
-document.getElementById('f').onsubmit = async e => {
-  e.preventDefault();
-  out.hidden = false; out.textContent = 'Working… (about 20–40 seconds the first time)';
-  const body = Object.fromEntries(new FormData(e.target));
-  const r = await fetch('/api/shot', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-  const data = await r.json();
-  if (r.ok) show(data); else out.textContent = 'Error: ' + (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
-};
-}
-</script>
+<!-- ============ HOW IT WORKS ============ -->
+<section id="how">
+  <div class="wrap">
+    <div class="kicker">How it works</div>
+    <h2>One file describes the film. One command makes it.</h2>
+    <p class="lead">The whole film lives in <code>storyboard.json</code>: every shot's picture prompt, camera move and Amharic line. The pipeline checks it, then runs each stage in order. Change one line and only that piece is remade.</p>
+
+    <ol class="flow">
+      <li><b>Storyboard</b><span>JSON, checked against a schema and story rules</span></li>
+      <li><b>Keyframes</b><span>FLUX.2 klein on Cloudflare: one picture per shot</span></li>
+      <li><b>Narration</b><span>Gemini TTS: the whole Amharic story in one read</span></li>
+      <li><b>Music</b><span>ACE-Step on a free Kaggle GPU</span></li>
+      <li><b>Camera</b><span>FFmpeg moves each still: push-in, pan, pull-back</span></li>
+      <li><b>Assemble</b><span>16:9 and 9:16 cuts, subtitles, broadcast loudness</span></li>
+    </ol>
+
+    <div class="grid3">
+      <div class="box"><h3>Cache by fingerprint</h3><p>Every model call is named by a hash of its exact inputs. Same inputs, same file: no second call, no cost. Retiming all 10 shots cost zero voice requests.</p></div>
+      <div class="box"><h3>Retries that know why</h3><p>Busy servers are retried with backoff; a bad key or a daily quota stops at once with a clear message, instead of hammering the API.</p></div>
+      <div class="box"><h3>Every call on the record</h3><p>Each attempt is one line in <code>runs.jsonl</code>: stage, model, status, latency. The costs and the failures in the report are measured, not guessed.</p></div>
+    </div>
+
+    <div class="stats">
+      <div><b>USD 0</b><span>free tiers only</span></div>
+      <div><b>1</b><span>voice request for the whole narration</span></div>
+      <div><b id="test-count">221</b><span>automated tests</span></div>
+      <div><b>2</b><span>aspect ratios from one square keyframe</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ LIVE STUDIO ============ -->
+<section id="studio" class="studio">
+  <div class="wrap">
+    <div class="kicker">Live studio</div>
+    <h2>Make one shot of your own</h2>
+    <p class="lead">Write a picture and an Amharic line. The server runs the film's real keyframe and narration stages with your keys, in the film's style and voice. Run the same shot twice and watch the cache answer instantly.</p>
+
+    <div class="grid">
+      <form class="panel" id="shot-form" autocomplete="off">
+        <label>Start from a line of the film <span class="mute">(optional)</span></label>
+        <div class="examples" id="examples"></div>
+
+        <label for="image_prompt">Picture <span class="mute">(English works best)</span></label>
+        <textarea id="image_prompt" name="image_prompt" required minlength="3" maxlength="400">a quiet green valley at dawn, a thin column of smoke rising from one thatched roof</textarea>
+
+        <label for="narration_text">Amharic line <span class="mute">(1 to 3 sentences)</span></label>
+        <textarea id="narration_text" name="narration_text" class="am" required maxlength="300">ያደግኩት ገጠር ነው። ጠዋቱ ሁሌም በአበቦች መዓዛ ይጀምራል።</textarea>
+
+        <div class="row">
+          <div>
+            <label for="subtitle">English subtitle <span class="mute">(optional)</span></label>
+            <input id="subtitle" name="subtitle" maxlength="200" value="I grew up in the countryside. Mornings always begin with the scent of flowers.">
+          </div>
+          <div>
+            <label for="motion">Camera</label>
+            <select id="motion" name="motion"></select>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend>Your free keys</legend>
+          <label for="gemini_api_key">Gemini API key <span class="mute">· <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one</a></span></label>
+          <input id="gemini_api_key" name="gemini_api_key" type="password" required autocomplete="off" spellcheck="false">
+          <label for="cloudflare_account_id">Cloudflare account ID <span class="mute">· <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank" rel="noopener">Workers AI</a></span></label>
+          <input id="cloudflare_account_id" name="cloudflare_account_id" type="password" required autocomplete="off" spellcheck="false">
+          <label for="cloudflare_api_token">Cloudflare API token <span class="mute">(Workers AI permission)</span></label>
+          <input id="cloudflare_api_token" name="cloudflare_api_token" type="password" required autocomplete="off" spellcheck="false">
+          <div class="keynote"><span aria-hidden="true">🔒</span><span>Your keys are used for this one request and then forgotten: never stored, never logged, and removed from any error message. One shot uses 1 image and 1 voice request from your own free quota.</span></div>
+        </fieldset>
+
+        <button class="btn btn-gold" id="make" type="submit" style="margin-top:18px;width:100%">Make this shot</button>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </form>
+
+      <div>
+        <div class="player" id="studio-player"></div>
+        <table class="log" id="log" hidden>
+          <thead><tr><th>Stage</th><th>Status</th><th>Seconds</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="explain" id="explain" hidden></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MAKE YOUR OWN FILM ============ -->
+<section id="make">
+  <div class="wrap">
+    <div class="kicker">Make your own film</div>
+    <h2>Your story, your language, about 30 minutes</h2>
+    <p class="lead">The studio above makes one shot. The full pipeline makes a whole film from your own storyboard, on your own computer, with free keys.</p>
+    <ol class="steps">
+      <li><div><b>Get the code</b> (Python 3.11 or newer)
+        <pre>git clone https://github.com/codehena/ai-film-pipeline
+cd ai-film-pipeline
+py -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt</pre></div></li>
+      <li><div><b>Add your free keys.</b> Copy <code>.env.example</code> to <code>.env</code> and fill in your Gemini key and Cloudflare account ID and token. <code>.env</code> is never committed.</div></li>
+      <li><div><b>Write your story</b> in <code>storyboard.json</code>: for each shot, a picture prompt, a camera move and one line of narration, in any language Gemini can speak. Then check it:
+        <pre>py -m pipeline validate</pre></div></li>
+      <li><div><b>Make the film.</b> Every stage runs in order; finished work is skipped from the cache.
+        <pre>py -m pipeline film</pre>
+        Your 16:9 and 9:16 films land in <code>outputs/cuts/</code>. Music: a soft built-in pad by default, or generate a score on a free Kaggle GPU with <code>notebooks/acestep_score.ipynb</code>.</div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ ETHICS ============ -->
+<section>
+  <div class="wrap">
+    <div class="kicker">Made responsibly</div>
+    <h2>A true story, shared with consent</h2>
+    <div class="grid3" style="margin-top:20px">
+      <div class="box"><h3>Consent</h3><p>The story is the narrator's own childhood. His brother agreed to it being shared, and is never named.</p></div>
+      <div class="box"><h3>Labelled as AI</h3><p>The film ends with "Made with AI tools", and the YouTube upload is marked as altered content.</p></div>
+      <div class="box"><h3>Licences checked</h3><p>Every model's licence and terms were checked and recorded before use: FLUX.2 klein 4B and Wan 2.2 (Apache 2.0), ACE-Step (MIT).</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><b>ገጠር – Geter</b> · made with an open AI film pipeline · <a href="https://github.com/codehena/ai-film-pipeline">GitHub</a></div>
+    <div>API: <a href="/docs">/docs</a> · Health: <a href="/health">/health</a></div>
+  </div>
+</footer>
+
+<script src="/static/app.js"></script>
 </body>
 </html>
