@@ -2,6 +2,16 @@
 
 > **Gate:** if a real person appears or is voiced without a consent record here, the film scores zero. Consent is recorded **before** generating anything of them.
 
+## At a glance
+| Question | Answer |
+|---|---|
+| Real people in the film | Me (the narrator) and my brother. Everyone else is generic and not based on anyone real. |
+| Consent | My brother: verbally and in writing on 2026-11-25, **before** any image of him was generated. He can withdraw at any time. |
+| How he appears | A stylised, hand-painted boy, from behind or at a distance, with no clear face. He is never named anywhere. |
+| Voices | A prebuilt Gemini voice (Iapetus), not a clone of anyone. |
+| Licences | Checked per model at the source on 2026-11-26 ([table below](#licences)). |
+| AI labelling | In the film (the end card), on YouTube ("Altered content: Yes") and in the post's description. |
+
 ## Consent record
 One entry per real person shown, described or voiced. The `consent_ref` of each character in `storyboard.json` points here. Contact details (phone numbers, addresses) are deliberately **not** recorded in this repository.
 
@@ -61,10 +71,10 @@ Each licence below was read at its official source on **2026-11-26** (link in th
 | FFmpeg (gyan.dev full build) | assembly | **GPLv3** (all gyan.dev builds are static, GPLv3). I only run it as a tool and don't redistribute it, so the GPL places no obligations on the film. | 2026-11-26, [builds page](https://www.gyan.dev/ffmpeg/builds/) |
 
 ## Labelling plan
-- **In the film:** the end card says "Made with AI tools. A true story, shared with my brother's consent." The schema refuses an end card that doesn't mention AI.
+- **In the film itself:** the last 3 seconds are an end card in both formats (16:9 and 9:16) reading "Made with AI tools. A true story, shared with my brother's consent." The schema refuses an end card that doesn't mention AI, so a film without the label cannot be rendered.
 - **Where it is shared:**
   - The two films (16:9 and 9:16) are on Google Drive, with links that open without a login, for the submission.
-  - The public post **will be on YouTube**. When uploading, in YouTube Studio → Details → "Altered content", I answer **Yes**: the visuals, voice and music are AI-generated. YouTube then shows its AI/altered-content label on the video.
+  - The public post is **on YouTube**, published with YouTube Studio → Details → "Altered content" set to **Yes** (the visuals, voice and music are AI-generated), so YouTube shows its altered-content label on the video.
   - The description also says it plainly (the end card's wording, and that my brother consented).
 - **Provenance:** keep watermarks and provenance metadata (SynthID, C2PA) intact, and don't strip metadata in the export.
 - **Style:** the look is described by its qualities (gouache, hand-painted, golden light), never by naming a living artist.

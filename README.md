@@ -106,5 +106,18 @@ DESIGN.md  ARCHITECTURE.md  EXPERIMENTS.md  FAILURES.md  COSTS.md  ETHICS.md  RE
 - [ ] Wan 2.2 clips: tried on Kaggle T4, out of memory (FAILURES.md F-26); shots keep their Ken Burns moves, and clips from a ≥ 24 GB GPU slot in through the same contract
 - [ ] Pronunciation pass from user test 2: prepared on `feat/pronunciation-pass`, needs one TTS re-read
 
+## Costs (measured, from `runs.jsonl`; details in [COSTS.md](COSTS.md))
+Everything ran on free tiers, so the film cost **USD 0**.
+
+| Stage | Service | Calls | Typical time |
+|---|---|---|---|
+| Narration | Gemini TTS (free tier: 10 requests/day) | 1 request per full read (continuous mode) | about 24 s per read |
+| Keyframes | Cloudflare Workers AI, FLUX.2 klein 4B | 37 images, 0 errors | about 17 s each |
+| Music | ACE-Step 1.5 on a Kaggle T4 | 3 × 75 s candidates | about 60 s each (≈4.5 GPU-min) |
+| Motion clips | Wan 2.2 on a Kaggle T4 | 4 attempts, out of memory (F-26) | ≈18 GPU-min, 0 clips |
+| Final cut | FFmpeg, local | re-render after one change | 13–140 s; unchanged segments are cached |
+
+Caching is the main saving: an unchanged shot is a logged `cache_hit` with 0 calls. Licences for every model: [ETHICS.md → Licences](ETHICS.md#licences).
+
 ## Secrets
 Real keys go only in `.env`, which is git-ignored. `.env.example` lists the names with placeholder values. `tests/test_secrets.py` fails if a real-looking key appears in any repository file.
