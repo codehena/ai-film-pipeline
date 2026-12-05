@@ -1,0 +1,23 @@
+# Never put secrets in an image: keys come in at run time (--env-file, or the visitor's form)
+.env
+.env.*
+!.env.example
+
+# Local environment and generated files
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+outputs/
+cache/
+*.mp4
+*.part.*
+
+# Not needed to run the app or the pipeline
+.git/
+.github/
+.vscode/
+.idea/
+.claude/
+notebooks/
+STUDY_GUIDE.md

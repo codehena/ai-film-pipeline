@@ -20,6 +20,12 @@ def test_gitignore_protects_secrets_and_outputs():
         assert required in lines, f"{required} missing from .gitignore"
 
 
+def test_dockerignore_keeps_secrets_out_of_the_image():
+    lines = {line.strip() for line in (config.ROOT / ".dockerignore").read_text().splitlines()}
+    for required in (".env", ".env.*", ".venv/", "outputs/"):
+        assert required in lines, f"{required} missing from .dockerignore"
+
+
 def test_env_example_has_placeholders_only():
     for line in (config.ROOT / ".env.example").read_text().splitlines():
         line = line.strip()
