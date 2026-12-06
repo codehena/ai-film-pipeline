@@ -249,20 +249,32 @@ def test_page_offers_the_key_guide_choices_and_video_save(studio):
 
 # ---- audit fixes (FAILURES.md F-27 to F-29)
 
+def _chain(visitor_wrote, visitor, edge):
+    """X-Forwarded-For as the app receives it on Render: [visitor's own], visitor (added by
+    Cloudflare), Cloudflare server (added by Render)."""
+    return ", ".join([h for h in (visitor_wrote, visitor, edge) if h])
+
+
 def test_a_made_up_forwarded_ip_cannot_reset_the_rate_limit(studio):
     client, _, _ = studio
-    codes = [client.post("/api/shot", json=SHOT,
-                         headers={"X-Forwarded-For": f"203.0.113.{i}, 198.51.100.9"}).status_code
-             for i in range(main.RATE_LIMIT + 1)]           # a new fake first hop every time
-    assert codes[-1] == 429                                  # still counted as 198.51.100.9
+    codes = [client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": _chain(
+                 f"203.0.113.{i}", "198.51.100.9", f"172.70.0.{i}")}).status_code
+             for i in range(main.RATE_LIMIT + 1)]   # new fake first hop AND a new Cloudflare server
+    assert codes[-1] == 429                          # still counted as the visitor 198.51.100.9
 
 
-def test_visitors_behind_the_proxy_are_counted_separately(studio):
+def test_visitors_behind_the_proxies_are_counted_separately(studio):
     client, _, _ = studio
-    for _ in range(main.RATE_LIMIT):
-        client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": "198.51.100.1"})
-    other = client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": "198.51.100.2"})
-    assert other.status_code == 200
+    for i in range(main.RATE_LIMIT):
+        client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": _chain("", "198.51.100.1", "172.70.0.1")})
+    other = client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": _chain("", "198.51.100.2", "172.70.0.1")})
+    assert other.status_code == 200                  # same Cloudflare server, different visitor
+
+
+def test_without_proxies_the_connection_address_is_used(studio):
+    client, _, _ = studio
+    codes = [client.post("/api/shot", json=SHOT).status_code for _ in range(main.RATE_LIMIT + 1)]
+    assert codes[-1] == 429
 
 
 @pytest.mark.parametrize("change", [

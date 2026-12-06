@@ -146,7 +146,7 @@ GET  /api/film    the film's shots, camera moves, mood tracks, measured numbers 
 POST /api/shot    one shot with the visitor's keys:
    Pydantic (models.py): spaces stripped, prompt 3–400 chars, line 1–300, keys 1–200,
                          look / tone / language from fixed lists          → else 422, before any call
-   rate limit (main.py): 6 per 10 min per visitor, keyed on the LAST X-Forwarded-For entry (F-27) → 429
+   rate limit (main.py): 6 per 10 min per visitor, keyed on the X-Forwarded-For entry Cloudflare adds (2nd from the right, F-27) → 429
    runner.py: the film's storyboard reduced to one shot → keyframes.run + narration.run
               (same cache, retries and run log as the CLI), keys only in two closures
    deadline (main.py): answer within 90 s → else 504; each model call has a 60 s timeout (F-29)
