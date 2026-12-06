@@ -82,6 +82,7 @@ Each licence below was read at its official source on **2026-11-26** (link in th
 
 ## Geter Studio (the live web app)
 - **Labelled videos:** a visitor's saved video always carries "Made with AI · Geter Studio" in the corner; the page draws it into every frame, so a saved clip can't leave without the label.
-- **No photo-real people:** the looks on offer (painted, cartoon, comic book, clay) are all illustration styles with stylised faces. A realistic-photo look was left out on purpose, so the studio can't be used to fake a photo of a real person.
+- **Illustrations only, as far as we can enforce it:** the looks on offer (painted, cartoon, comic book, clay) are all illustration styles with stylised faces, and no realistic-photo look is offered. Every picture request starts with "An illustration, not a photograph, not photorealistic", then the look, and only then the visitor's words. Prompts asking for photos ("photo", "photorealistic", "realistic", "DSLR", "selfie", "ፎቶ"…) are refused before any call. **What we can't promise:** an image model doesn't always obey, and a word list can be worded around. So the studio is built to make faking a photo of a real person hard, not impossible (FAILURES.md F-33).
+- **Harmful content:** the studio has no content filter of its own. Google's and Cloudflare's safety rules apply on the visitor's own account, and a refusal is shown in plain words. Anything that does get made is labelled as AI in every saved frame.
 - **Fixed choices only:** looks and voice tones are picked from a list on the server; the browser can't send its own style prompt.
 - **Keys:** a visitor's keys are used for one request and forgotten: never stored or logged, and removed from error messages (see README, Secrets).
