@@ -181,3 +181,74 @@ def test_film_offers_every_mood_track_and_serves_it(studio):
         (mood, v) for mood in ("nostalgic", "happy", "peaceful", "hopeful", "festive") for v in (1, 2)]
     for m in moods:
         assert client.get(m["url"]).status_code == 200
+
+
+def test_look_tone_and_language_change_the_prompt_and_voice(studio):
+    client, fakes, _ = studio
+    seen = {}
+
+    def bind(g, a, t):
+        generate, synthesize = fakes.bind(g, a, t)
+
+        def gen(**kw):
+            seen["prompt"] = kw.get("prompt", "")
+            return generate(**kw)
+
+        def syn(**kw):
+            seen.update(style=kw["style"], lang=kw["language_code"])
+            return synthesize(**kw)
+        return gen, syn
+    main.app.dependency_overrides[main.provider_factory] = lambda: bind
+    r = client.post("/api/shot", json={**SHOT, "narration_text": "This goat has had eleven coffees.",
+                                       "look": "cartoon", "tone": "excited", "language": "en"})
+    assert r.status_code == 200
+    assert "cartoon" in seen["prompt"] and "Ethiopian highland" not in seen["prompt"]
+    assert seen["style"] == runner.TONES["excited"] and seen["lang"] == "en"
+
+
+def test_default_choices_are_the_films_own_style_and_voice(studio):
+    from pipeline.common.storyboard import load_storyboard
+    film = load_storyboard()
+    board = runner.one_shot_board("a valley", "ሰላም")
+    assert board["style_block"] == film["style_block"]
+    assert board["voice"]["style"] == film["voice"]["style"] and board["voice"]["language_code"] == "am"
+
+
+@pytest.mark.parametrize("change", [{"look": "photo"}, {"tone": "angry"}, {"language": "fr"}])
+def test_unknown_choices_are_rejected(studio, change):
+    client, fakes, _ = studio
+    assert client.post("/api/shot", json={**SHOT, **change}).status_code == 422
+    assert fakes.calls == []
+
+
+@pytest.mark.parametrize("stage,raw,expect", [
+    ("keyframes", "HTTPError: HTTP 401: Authentication error code 10000", "refused your API token"),
+    ("keyframes", "HTTPError: HTTP 400: Could not route to /accounts/[redacted], code 7003", "Account ID"),
+    ("keyframes", "QuotaExhausted: daily free allocation of neurons used", "used up"),
+    ("narration", "ClientError: 400 INVALID_ARGUMENT. API key not valid. API_KEY_INVALID", "Gemini API key"),
+    ("narration", "QuotaExhausted: 429 RESOURCE_EXHAUSTED", "used up"),
+    ("narration", "RuntimeError: TTS response contained no audio (finish_reason=OTHER)", "couldn't read"),
+    ("narration", "ConnectionError: boom", "try again"),
+])
+def test_errors_are_explained_in_plain_words(stage, raw, expect):
+    msg = runner.friendly_error(stage, raw)
+    assert expect in msg and raw[:40] in msg
+
+
+def test_a_failing_picture_says_which_key_to_check(studio):
+    client, fakes, _ = studio
+    fakes.fail = True
+    detail = client.post("/api/shot", json=SHOT).json()["detail"]
+    assert detail.startswith("Cloudflare refused your API token")
+
+
+def test_page_offers_the_key_guide_choices_and_video_save(studio):
+    from studio.models import Language, Look, Tone
+    from typing import get_args
+    client, _, _ = studio
+    home = client.get("/").text
+    assert "How to get your 3 free keys" in home and "Create a Workers AI API Token" in home
+    for name, choices in (("look", Look), ("tone", Tone), ("language", Language)):
+        for value in get_args(choices):                 # every option the server accepts
+            assert f'value="{value}"' in home, (name, value)
+    assert 'id="save-video"' in home

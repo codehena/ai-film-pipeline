@@ -29,11 +29,70 @@ CACHE_MAX_MB = float(os.environ.get("STUDIO_CACHE_MAX_MB", "200"))
 SHOT_ID = "s01"
 
 
+# Picture looks. "film" is the film's own style_block (read from storyboard.json).
+# Every look keeps faces stylised: the studio makes illustrations, never realistic
+# photos of people (ETHICS.md), so it cannot be used to fake a photo of someone.
+LOOKS = {
+    "cartoon": "bright colourful cartoon illustration, bold clean outlines, flat cheerful colours, "
+               "playful exaggerated expressions, stylised simple faces, subject centred in frame",
+    "comic": "comic book panel, bold black ink lines, halftone dots, dramatic lighting, vivid colours, "
+             "stylised faces, subject centred in frame",
+    "clay": "handmade claymation scene, plasticine figures with visible fingerprints, soft studio "
+            "light, miniature set, stylised faces, subject centred in frame",
+}
+# Voice tones (Gemini TTS style instructions; the style is never spoken).
+# "nostalgic" is the film's own voice.style.
+TONES = {
+    "cheerful": "bright, warm and smiling, light and bouncy",
+    "dramatic": "deep, slow and dramatic, like a movie trailer",
+    "excited": "fast, loud and excited, like a sports commentator at the final goal",
+}
+
+
 class StudioError(Exception):
     """A failure the visitor should see, with every key already scrubbed out."""
 
 
-def one_shot_board(image_prompt: str, narration_text: str) -> dict:
+# Plain-language explanations of the failures visitors actually hit, per stage.
+# Checked in order; the first pattern found in the (lower-cased) error text wins.
+_HINTS = {
+    "keyframes": [
+        (("quota", "429", "neurons", "daily"),
+         "Your free Cloudflare allowance for today is used up. Try again tomorrow."),
+        (("could not route", "7003", "object identifier"),
+         "Cloudflare didn't recognise your Account ID. Copy it again from the Workers AI page "
+         "(“Use REST API” → Account ID)."),
+        (("401", "403", "authentication", "unauthorized", "forbidden", "10000"),
+         "Cloudflare refused your API token. Copy the whole token again, and make sure it was made "
+         "with “Create a Workers AI API Token”."),
+        (("nsfw", "flagged", "safety", "3030", "blocked"),
+         "The picture model refused this description. Try describing it with different words."),
+    ],
+    "narration": [
+        (("quota", "429", "resource_exhausted", "resource exhausted"),
+         "Your free Gemini voice allowance is used up for now. Try again later, or tomorrow."),
+        (("api key not valid", "api_key_invalid", "401", "403", "permission_denied",
+          "unauthenticated"),
+         "Google refused your Gemini API key. Copy it again from aistudio.google.com/apikey."),
+        (("no audio", "finish_reason", "safety", "blocked"),
+         "The voice model couldn't read this line. Try rewording it, and check the language "
+         "setting matches the line."),
+    ],
+}
+_STAGE_NAME = {"keyframes": "picture", "narration": "voice"}
+
+
+def friendly_error(stage: str, raw: str) -> str:
+    """One plain sentence for the visitor, then the (already scrubbed) technical detail."""
+    low = raw.lower()
+    hint = next((h for needles, h in _HINTS.get(stage, []) if any(n in low for n in needles)),
+                f"Something went wrong while making the {_STAGE_NAME.get(stage, stage)}. "
+                "Please try again in a minute.")
+    return f"{hint} (Details: {raw[:300]})"
+
+
+def one_shot_board(image_prompt: str, narration_text: str, *, look: str = "film",
+                   tone: str = "nostalgic", language: str = "am") -> dict:
     """The film's storyboard reduced to one shot carrying the visitor's text.
 
     Kept from the film: style block, voice, image model and size, so a visitor's shot
@@ -47,8 +106,12 @@ def one_shot_board(image_prompt: str, narration_text: str) -> dict:
     shot.pop("appearance", None)
     shot["narration"] = {"text": narration_text.strip(), "subtitle_en": ""}
     board["shots"] = [shot]
-    board["voice"] = {**board["voice"], "mode": "per_line"}
+    board["voice"] = {**board["voice"], "mode": "per_line", "language_code": language}
     board["voice"].pop("pronunciations", None)
+    if look in LOOKS:
+        board["style_block"] = LOOKS[look]
+    if tone in TONES:
+        board["voice"]["style"] = TONES[tone]
     return board
 
 
@@ -76,21 +139,25 @@ def prune_cache(root: Path = None, max_mb: float = None) -> None:
 
 
 def run_one_shot(image_prompt: str, narration_text: str, *, generate, synthesize,
-                 secrets=(), cache_dir: Path = None) -> dict:
+                 secrets=(), cache_dir: Path = None, look: str = "film", tone: str = "nostalgic",
+                 language: str = "am") -> dict:
     """Make (or reuse) one keyframe and one narration line. Returns paths and this run's log."""
     cache_dir = cache_dir or CACHE_DIR
     cache_dir.mkdir(parents=True, exist_ok=True)
     log_path = cache_dir / "logs" / f"{uuid.uuid4().hex}.jsonl"   # this request's lines only
     log_path.parent.mkdir(exist_ok=True)
-    board = one_shot_board(image_prompt, narration_text)
+    board = one_shot_board(image_prompt, narration_text, look=look, tone=tone, language=language)
     start = time.perf_counter()
+    stage = "keyframes"
     try:
         image = keyframes.run(board, [SHOT_ID], generate=generate, out_base=cache_dir,
                               log_path=log_path)[SHOT_ID]
+        stage = "narration"
         audio = narration.run(board, [SHOT_ID], synthesize=synthesize, out_base=cache_dir,
                               log_path=log_path)[SHOT_ID]
     except Exception as exc:
-        raise StudioError(scrub(f"{type(exc).__name__}: {exc}", secrets)[:500]) from None
+        raw = scrub(f"{type(exc).__name__}: {exc}", secrets)
+        raise StudioError(friendly_error(stage, raw)) from None
     finally:
         rows = read_log(log_path) if log_path.exists() else []
         log_path.unlink(missing_ok=True)

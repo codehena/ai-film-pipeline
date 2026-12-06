@@ -127,7 +127,8 @@ def shot(req: ShotRequest, bind=Depends(provider_factory)) -> ShotResult:
     generate, synthesize = bind(*secrets)
     try:
         out = runner.run_one_shot(req.image_prompt, req.narration_text, generate=generate,
-                                  synthesize=synthesize, secrets=secrets)
+                                  synthesize=synthesize, secrets=secrets, look=req.look,
+                                  tone=req.tone, language=req.language)
     except runner.StudioError as e:
         raise HTTPException(502, str(e)) from None
     return ShotResult(image_url=file_url(out["image"]), audio_url=file_url(out["audio"]),

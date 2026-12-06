@@ -30,6 +30,8 @@ a { color: var(--gold-deep); }
 img { max-width: 100%; display: block; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
 
+/* minmax(0, 1fr): a plain 1fr column cannot shrink below its widest child (the shot strip),
+   which pushed the whole page wider than a phone screen. */
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 section { padding: 72px 0; scroll-margin-top: 60px; }
 section + section { border-top: 1px solid var(--line); }
@@ -49,6 +51,8 @@ h3 { font-size: 1.1rem; }
 .top nav { margin-left: auto; display: flex; gap: 18px; }
 .top nav a { color: var(--ink-soft); text-decoration: none; font-size: .95rem; }
 .top nav a:hover { color: var(--ink); }
+.top nav a.cta { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--gold); color: #fff; }
+.top nav a.cta:hover { background: var(--gold-deep); color: #fff; }
 @media (max-width: 720px) { .top nav a:not(.cta) { display: none; } }
 
 /* ---------- buttons ---------- */
@@ -65,17 +69,17 @@ h3 { font-size: 1.1rem; }
 .btn[disabled] { opacity: .55; cursor: progress; }
 .chip {
   border: 1px solid var(--line); background: var(--paper); color: var(--ink);
-  border-radius: 999px; padding: 6px 12px; font: .85rem var(--font); cursor: pointer;
+  border-radius: 999px; min-height: 40px; padding: 6px 14px; font: .88rem var(--font); cursor: pointer; text-align: left;
 }
 .chip:hover, .chip[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
 
 /* ---------- hero ---------- */
 .hero { padding: 56px 0 72px; }
-.hero .wrap { display: grid; grid-template-columns: 1fr 1.15fr; gap: 48px; align-items: center; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: center; }
 .hero h1 { font-size: clamp(2.4rem, 5vw, 3.6rem); }
 .hero h1 .am { color: var(--gold-deep); display: block; font-size: 1.15em; }
 .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
-@media (max-width: 880px) { .hero .wrap { grid-template-columns: 1fr; gap: 32px; } }
+@media (max-width: 880px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
 
 /* ---------- the shot player ---------- */
 .player { background: var(--coffee); border-radius: var(--radius); padding: 10px; box-shadow: var(--shadow); }
@@ -107,7 +111,7 @@ h3 { font-size: 1.1rem; }
 .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #e9dcc7; font-size: .85rem; padding: 0 2px 2px; }
 .controls .label { margin-right: auto; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 .seg { display: inline-flex; border: 1px solid rgb(255 255 255 / 25%); border-radius: 999px; overflow: hidden; }
-.seg button { background: none; border: 0; color: #e9dcc7; padding: 4px 10px; font: .8rem var(--font); cursor: pointer; }
+.seg button { background: none; border: 0; color: #e9dcc7; min-height: 36px; padding: 4px 14px; font: .85rem var(--font); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--gold); color: #fff; }
 
 /* ---------- film strip ---------- */
@@ -148,10 +152,10 @@ h3 { font-size: 1.1rem; }
 
 /* ---------- studio ---------- */
 .studio { background: var(--green-soft); }
-.studio .wrap > .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; margin-top: 28px; }
+.studio .wrap > .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 28px; }
 .studio .wrap > .grid > div:last-child { position: sticky; top: 76px; }
 @media (max-width: 900px) {
-  .studio .wrap > .grid { grid-template-columns: 1fr; }
+  .studio .wrap > .grid { grid-template-columns: minmax(0, 1fr); }
   .studio .wrap > .grid > div:last-child { position: static; }
 }
 form.panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
@@ -167,7 +171,7 @@ textarea { resize: vertical; min-height: 84px; }
 fieldset { border: 1px dashed var(--line); border-radius: 12px; padding: 4px 14px 14px; margin: 18px 0 0; }
 legend { font-weight: 700; padding: 0 6px; }
 .keynote { display: flex; gap: 8px; align-items: flex-start; background: var(--green-soft); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 12px; }
-.row { display: flex; gap: 12px; } .row > * { flex: 1; }
+.row { display: flex; gap: 12px; } .row > * { flex: 1; min-width: 0; }
 .status { min-height: 24px; margin-top: 12px; font-size: .92rem; }
 .status.err { color: #a12b1d; }
 table.log { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .9rem; background: var(--paper); border-radius: 10px; overflow: hidden; }
@@ -181,7 +185,7 @@ table.log th { font-size: .75rem; letter-spacing: .08em; text-transform: upperca
 
 /* ---------- make your own ---------- */
 .steps { counter-reset: s; display: grid; gap: 14px; margin-top: 24px; padding: 0; }
-.steps li { list-style: none; display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; }
+.steps li { list-style: none; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; align-items: start; }
 .steps li::before {
   counter-increment: s; content: counter(s); width: 36px; height: 36px; border-radius: 50%;
   background: var(--coffee); color: var(--gold-soft); display: grid; place-items: center; font-weight: 700;
@@ -201,3 +205,18 @@ footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wr
   html { scroll-behavior: auto; }
   .card, .btn, .play { transition: none; }
 }
+
+/* ---------- studio helpers: examples, key guide, save as video ---------- */
+details.ideas, details.keyhelp { border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+details.ideas summary, details.keyhelp summary {
+  cursor: pointer; padding: 12px 14px; min-height: 44px; font-weight: 700; color: var(--gold-deep); list-style-position: inside;
+}
+details.keyhelp { margin: 6px 0 4px; background: var(--gold-soft); border-color: transparent; }
+.ideas-body, .keyhelp-body { padding: 0 14px 14px; }
+.ideas-body .mute { margin: 6px 0 2px; }
+.keyhelp-body h4 { margin: 14px 0 4px; font-size: .95rem; }
+.keyhelp-body ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .92rem; }
+.keyhelp-body p { margin: 8px 0 0; font-size: .92rem; }
+.save { margin-top: 14px; display: grid; gap: 8px; }
+.save .status { margin-top: 0; }
+.save-links { display: flex; flex-wrap: wrap; gap: 10px; }

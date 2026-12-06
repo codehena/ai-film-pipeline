@@ -87,7 +87,7 @@
     <div class="stats">
       <div><b>USD 0</b><span>free tiers only</span></div>
       <div><b>1</b><span>voice request for the whole narration</span></div>
-      <div><b id="test-count">236</b><span>automated tests</span></div>
+      <div><b id="test-count">250</b><span>automated tests</span></div>
       <div><b>2</b><span>aspect ratios from one square keyframe</span></div>
     </div>
   </div>
@@ -98,35 +98,89 @@
   <div class="wrap">
     <div class="kicker">Live studio</div>
     <h2>Make one shot of your own</h2>
-    <p class="lead">Write a picture and an Amharic line. The server runs the film's real keyframe and narration stages with your keys, in the film's style and voice. Run the same shot twice and watch the cache answer instantly.</p>
+    <p class="lead">Describe a picture, write what the voice should say, pick a look and a voice, and get a short AI shot with camera motion and music, ready to save as a video. Serious or silly, in Amharic or English. It runs the film's real pipeline with your own free keys.</p>
 
     <div class="grid">
       <form class="panel" id="shot-form" autocomplete="off">
-        <label>Start from a line of the film <span class="mute">(optional)</span></label>
-        <div class="examples" id="examples"></div>
+        <details class="ideas">
+          <summary>Need an idea? Try an example</summary>
+          <div class="ideas-body">
+            <div class="mute small">Funny ones</div>
+            <div class="examples" id="funny"></div>
+            <div class="mute small">Lines from the film</div>
+            <div class="examples" id="examples"></div>
+          </div>
+        </details>
 
-        <label for="image_prompt">Picture <span class="mute">(English works best)</span></label>
+        <label for="image_prompt">Picture <span class="mute">· describe what you want to see (English works best)</span></label>
         <textarea id="image_prompt" name="image_prompt" required minlength="3" maxlength="400">a quiet green valley at dawn, a thin column of smoke rising from one thatched roof</textarea>
 
-        <label for="narration_text">Amharic line <span class="mute">(1 to 3 sentences)</span></label>
-        <textarea id="narration_text" name="narration_text" class="am" required maxlength="300">ያደግኩት ገጠር ነው። ጠዋቱ ሁሌም በአበቦች መዓዛ ይጀምራል።</textarea>
-
-        <label for="subtitle">English subtitle <span class="mute">(optional)</span></label>
-        <input id="subtitle" name="subtitle" maxlength="200" value="I grew up in the countryside. Mornings always begin with the scent of flowers.">
-
         <div class="row">
+          <div>
+            <label for="look">Look</label>
+            <select id="look" name="look">
+              <option value="film">Painted, like the film</option>
+              <option value="cartoon">Cartoon</option>
+              <option value="comic">Comic book</option>
+              <option value="clay">Clay animation</option>
+            </select>
+          </div>
           <div>
             <label for="motion">Camera</label>
             <select id="motion" name="motion"></select>
           </div>
+        </div>
+
+        <label for="narration_text">What the voice says <span class="mute">· 1 to 3 sentences</span></label>
+        <textarea id="narration_text" name="narration_text" class="am" required maxlength="300">ያደግኩት ገጠር ነው። ጠዋቱ ሁሌም በአበቦች መዓዛ ይጀምራል።</textarea>
+
+        <div class="row">
           <div>
-            <label for="mood">Music</label>
-            <select id="mood" name="mood"><option value="">No music</option></select>
+            <label for="language">Language</label>
+            <select id="language" name="language">
+              <option value="am">Amharic</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div>
+            <label for="tone">Voice</label>
+            <select id="tone" name="tone">
+              <option value="nostalgic">Soft and nostalgic</option>
+              <option value="cheerful">Cheerful</option>
+              <option value="dramatic">Dramatic, like a trailer</option>
+              <option value="excited">Excited commentator</option>
+            </select>
           </div>
         </div>
 
+        <label for="subtitle">Subtitle <span class="mute">· optional, shown under the line (e.g. an English translation)</span></label>
+        <input id="subtitle" name="subtitle" maxlength="200" value="I grew up in the countryside. Mornings always begin with the scent of flowers.">
+
+        <label for="mood">Music</label>
+        <select id="mood" name="mood"><option value="">No music</option></select>
+
         <fieldset>
           <legend>Your free keys</legend>
+          <details class="keyhelp">
+            <summary>New to this? How to get your 3 free keys (about 5 minutes)</summary>
+            <div class="keyhelp-body">
+              <p><b>Why keys?</b> The picture and the voice are made by Google's and Cloudflare's AI, on your own free accounts. It costs nothing, and no card is needed.</p>
+              <h4>1 · Gemini API key (Google, for the voice)</h4>
+              <ol>
+                <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with any Google account.</li>
+                <li>Click <b>Create API key</b> (accept the terms if asked).</li>
+                <li>Copy the key and paste it into the first box below.</li>
+              </ol>
+              <h4>2 · Cloudflare Account ID and API token (for the picture)</h4>
+              <ol>
+                <li>Make a free account at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com/sign-up</a> and confirm your email.</li>
+                <li>Open the <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank" rel="noopener">Workers AI page</a> and click <b>Use REST API</b>.</li>
+                <li>Under <b>Get Account ID</b>, copy the <b>Account ID</b> into the second box.</li>
+                <li>Click <b>Create a Workers AI API Token</b>, then <b>Create API Token</b>, then <b>Copy API Token</b>. Paste it into the third box.</li>
+              </ol>
+              <p class="mute">Keep your keys somewhere private (a password manager or a private note) so you can use them again. Never post them publicly.</p>
+            </div>
+          </details>
           <label for="gemini_api_key">Gemini API key <span class="mute">· <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one</a></span></label>
           <input id="gemini_api_key" name="gemini_api_key" type="password" required autocomplete="off" spellcheck="false">
           <label for="cloudflare_account_id">Cloudflare account ID <span class="mute">· <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank" rel="noopener">Workers AI</a></span></label>
@@ -146,6 +200,12 @@
           <thead><tr><th>Stage</th><th>Status</th><th>Seconds</th></tr></thead>
           <tbody></tbody>
         </table>
+        <div class="save" id="save" hidden>
+          <button class="btn btn-gold" id="save-video" type="button">⬇ Save as video</button>
+          <span class="mute small">Records the shot as shown (choose 16:9 or 9:16 on the player first). AI-labelled, ready for WhatsApp or TikTok.</span>
+          <div class="status" id="save-status" role="status" aria-live="polite"></div>
+          <div class="save-links" id="save-links"></div>
+        </div>
         <p class="explain" id="explain" hidden></p>
       </div>
     </div>
@@ -155,9 +215,10 @@
 <!-- ============ MAKE YOUR OWN FILM ============ -->
 <section id="make">
   <div class="wrap">
-    <div class="kicker">Make your own film</div>
+    <div class="kicker">For developers · make a whole film</div>
     <h2>Your story, your language, about 30 minutes</h2>
-    <p class="lead">The studio above makes one shot. The full pipeline makes a whole film from your own storyboard, on your own computer, with free keys.</p>
+    <p class="lead">The studio above makes one shot and needs nothing installed. If you can use a terminal, the full pipeline makes a whole film from your own storyboard, on your own computer, with the same free keys.</p>
+    <p class="mute small">Not a developer? Everything you need is in the <a href="#studio">studio above</a>.</p>
     <ol class="steps">
       <li><div><b>Get the code</b> (Python 3.11 or newer)
         <pre>git clone https://github.com/codehena/ai-film-pipeline
