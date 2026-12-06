@@ -199,7 +199,8 @@ def ffmpeg_mix_cmd(ffmpeg: str, track: str, total: float, out: str,
                    score: str | None = None) -> list[str]:
     """Step 1: narration + music ducked under it (the chosen score trimmed to the film,
     or the placeholder pad). No loudness processing yet."""
-    music_in = (["-i", score] if score else
+    # -stream_loop: a library track shorter than the film repeats; atrim then cuts it to the film
+    music_in = (["-stream_loop", "-1", "-i", score] if score else
                 ["-f", "lavfi", "-i", f"aevalsrc='{PAD_EXPR}':s=48000:d={total:.3f}"])
     trim = (f"aresample=48000,aformat=channel_layouts=mono,atrim=0:{total:.3f},asetpts=PTS-STARTPTS,"
             if score else "")

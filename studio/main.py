@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from pipeline import music
 from pipeline.common.storyboard import load_storyboard
 from pipeline.render import move_for
 
@@ -28,6 +29,7 @@ app = FastAPI(title="Geter Studio",
 runner.CACHE_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.mount("/files", StaticFiles(directory=runner.CACHE_DIR), name="files")
+app.mount("/music", StaticFiles(directory=music.LIBRARY, check_dir=False), name="music")
 
 _recent: dict[str, deque] = defaultdict(deque)
 
@@ -99,6 +101,9 @@ def film():
         "title": board["title"],
         "logline": board["logline"],
         "motions": MOTIONS,
+        "moods": [{"id": m, "version": v, "url": f"/music/{music.mood_path(m, v).name}"}
+                  for m in music.MOODS for v in music.VERSIONS
+                  if music.mood_path(m, v).exists()],   # the ready-made library
         "shots": [{"id": s["id"],
                    "still_url": f"/static/film/{s['id']}.jpg",
                    "audio_url": f"/static/film/{s['id']}.mp3",   # the film's own narration

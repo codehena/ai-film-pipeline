@@ -85,6 +85,27 @@ Tested models (2026-11-25/26):
 
 How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md). Measured cost: [COSTS.md](COSTS.md).
 
+## Make your own film (about 30 minutes)
+
+**Try it first, no install:** [geter-studio.onrender.com](https://geter-studio.onrender.com) plays the film shot by shot and makes one shot of your own with your free keys (the `studio/` web app, in Docker on Render's free plan).
+
+1. **Set up** with the Quick start above, and put your free Gemini and Cloudflare keys in `.env`.
+2. **Write your story** in `storyboard.json`: for each shot an `image_prompt`, a `motion_prompt` ("slow push-in", "pan left to right", "static"...) and one line of `narration.text`, in any language Gemini TTS speaks. Run `py -m pipeline validate` until it is clean.
+3. **Pick the music by mood**, no searching and no GPU: set `"mood"` in the `score` block to one of the ready-made moods in `music_library/`, and `"version"` to `1` or `2` (each mood has two different tracks; default `1`), for example `"score": {"mood": "happy", "version": 2}`:
+
+   | `"mood"` | Sounds like |
+   |---|---|
+   | `nostalgic` | warm krar and washint, slow, tender (like *Geter*) |
+   | `happy` | bright krar tune, light kebero, handclaps |
+   | `peaceful` | calm morning pads and soft flute |
+   | `hopeful` | starts soft, strings rise to a bright ending |
+   | `festive` | holiday celebration, kebero drums, dance groove |
+
+   The track is looped if needed, trimmed to your film, faded out and ducked under the voice. (A custom score generated for your film on Kaggle, `score.chosen`, takes priority; with neither, a soft pad plays.)
+4. **Make it:** `py -m pipeline film`. Your 16:9 and 9:16 films land in `outputs/cuts/`.
+
+Or with Docker, no Python install: `docker build -t geter-studio .` then `docker run --rm --env-file .env -v "${PWD}/outputs:/app/outputs" -v "${PWD}/storyboard.json:/app/storyboard.json" geter-studio python -m pipeline film`.
+
 ## Repository map
 
 ```
@@ -92,7 +113,10 @@ storyboard.json   the contract          schema/      its JSON Schema
 pipeline/         one script per stage  pipeline/common/  shared helpers
 tests/            offline tests         notebooks/   Kaggle GPU notebooks
 runs.jsonl        one line per model call
-scripts/          helper tools (score previews)
+scripts/          helper tools (score previews, mood library import)
+studio/           the web app: portfolio page + live one-shot studio (FastAPI)
+music_library/    ten ready-made tracks, 5 moods x 2 (ACE-Step, MIT)
+Dockerfile  render.yaml   one image for the studio and the CLI; Render deploy
 narration_splits.json  verified split corrections, pinned to one recording
 DESIGN.md  ARCHITECTURE.md  EXPERIMENTS.md  FAILURES.md  COSTS.md  ETHICS.md  REPORT.md
 ```

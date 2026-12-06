@@ -47,6 +47,8 @@ function makePlayer(root, { label = "" } = {}) {
   const bar = $(".bar i", root), labelEl = $(".label", root);
   const audio = new Audio();
   audio.preload = "metadata";
+  const bed = new Audio();                    // the mood music, quietly under the voice
+  const BED_VOLUME = 0.22;
   let shot = null, anim = null, raf = 0, run = 0;
 
   root.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
@@ -62,6 +64,7 @@ function makePlayer(root, { label = "" } = {}) {
     if (anim) anim.cancel();
     anim = null;
     audio.pause();
+    bed.pause();
     cancelAnimationFrame(raf);
     subs.classList.remove("on");
     playBtn.hidden = false;
@@ -94,6 +97,10 @@ function makePlayer(root, { label = "" } = {}) {
       return false;
     }
     if (mine !== run) return false;
+    if (shot.music) {
+      bed.src = shot.music; bed.currentTime = 0; bed.volume = BED_VOLUME;
+      bed.play().catch(() => {});
+    }
     if (!isFinite(audio.duration)) await new Promise(r => audio.addEventListener("loadedmetadata", r, { once: true }));
     const seconds = Math.max(audio.duration + 0.8, 3.5);   // a beat after the voice, like the film
     const { zoom, drift } = shot.move;
@@ -105,12 +112,14 @@ function makePlayer(root, { label = "" } = {}) {
     const tick = () => {
       if (!anim) return;
       bar.style.width = `${Math.min(100, (anim.currentTime / (seconds * 1000)) * 100)}%`;
+      if (shot.music) bed.volume = BED_VOLUME * Math.max(0, Math.min(1, (seconds * 1000 - anim.currentTime) / 1500));
       raf = requestAnimationFrame(tick);
     };
     tick();
     try { await anim.finished; } catch { return false; }   // cancelled
     if (mine !== run) return false;
     cancelAnimationFrame(raf);
+    bed.pause();
     bar.style.width = "100%";
     subs.classList.remove("on");
     playBtn.hidden = false;
@@ -193,6 +202,9 @@ function buildFilm(data) {
   const sel = $("#motion");
   sel.replaceChildren(...Object.keys(data.motions).map(k => new Option(MOTION_LABELS[k] || k, k)));
   sel.value = "push-in";
+  const moodSel = $("#mood");
+  moodSel.append(...data.moods.map(m => new Option(`${m.id[0].toUpperCase() + m.id.slice(1)} ${m.version}`, m.url)));
+  if (data.moods.length) moodSel.value = data.moods[0].url;   // nostalgic 1, the film's own mood
   $("#examples").replaceChildren(...data.shots.map(s => {
     const chip = document.createElement("button");
     chip.type = "button";
@@ -267,7 +279,8 @@ form.addEventListener("submit", async e => {
       image: data.image_url, audio: data.audio_url,
       move: film.motions[f.get("motion")] || film.motions["push-in"],
       text: body.narration_text, subtitle: String(f.get("subtitle") || "").trim(),
-      label: `Your shot · ${MOTION_LABELS[f.get("motion")] || ""}`,
+      music: f.get("mood") || null,
+      label: `Your shot · ${MOTION_LABELS[f.get("motion")] || ""}${f.get("mood") ? " · " + $("#mood").selectedOptions[0].text + " music" : ""}`,
     });
     showLog(data.log);
     setStatus(`Done in ${data.seconds.toFixed(1)} s. Press play if it doesn't start by itself.`);
