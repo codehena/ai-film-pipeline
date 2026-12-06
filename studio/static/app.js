@@ -13,6 +13,22 @@ const MOTION_LABELS = {
   "pan right to left": "Pan right → left",
   "static": "Still (a breath of movement)",
 };
+// Ready-made silly ideas, so a first-time visitor has something fun to press.
+const FUNNY = [
+  { label: "☕ The coffee goat",
+    image_prompt: "a goat wearing tiny sunglasses, sipping coffee from a small cup next to a clay jebena coffee pot, very pleased with himself",
+    narration_text: "This goat has had eleven cups of coffee today. He regrets nothing.",
+    subtitle: "", look: "cartoon", tone: "excited", language: "en", motion: "push-in", mood: "happy_1" },
+  { label: "⚽ The penalty chicken",
+    image_prompt: "a chicken in a tiny football kit about to take a penalty kick, the whole village watching in suspense",
+    narration_text: "The whole village held its breath. This chicken had trained for this moment its entire life.",
+    subtitle: "", look: "comic", tone: "dramatic", language: "en", motion: "pan left to right", mood: "hopeful_2" },
+  { label: "🎓 Our donkey graduated",
+    image_prompt: "a proud donkey wearing a graduation cap and gown, holding a rolled diploma, a happy family cheering behind him",
+    narration_text: "አህያችን ዛሬ ተመረቀ! ቤተሰቡ በሙሉ ኮርቶበታል።",
+    subtitle: "Our donkey graduated today! The whole family is so proud of him.",
+    look: "clay", tone: "cheerful", language: "am", motion: "push-in", mood: "festive_1" },
+];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -134,6 +150,7 @@ function makePlayer(root, { label = "" } = {}) {
 const hero = makePlayer($("#hero-player"));
 const studio = makePlayer($("#studio-player"), { label: "Your shot appears here" });
 let film = null;
+let lastShot = null;           // the studio shot on the player, for "Save as video"
 
 function asShot(s) {
   return { image: s.still_url, audio: s.audio_url, move: s.move, text: s.text,
@@ -205,21 +222,33 @@ function buildFilm(data) {
   const moodSel = $("#mood");
   moodSel.append(...data.moods.map(m => new Option(`${m.id[0].toUpperCase() + m.id.slice(1)} ${m.version}`, m.url)));
   if (data.moods.length) moodSel.value = data.moods[0].url;   // nostalgic 1, the film's own mood
-  $("#examples").replaceChildren(...data.shots.map(s => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip";
-    chip.textContent = `${s.id.slice(1)} · ${s.subtitle.split(/[,;.]/)[0].slice(0, 34)}`;
-    chip.title = s.subtitle;
-    chip.addEventListener("click", () => {
-      $("#image_prompt").value = s.image_prompt.slice(0, 400);
-      $("#narration_text").value = s.text.slice(0, 300);
-      $("#subtitle").value = s.subtitle.slice(0, 200);
-      sel.value = motionFor(s.motion_prompt);
-      document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
-    });
-    return chip;
-  }));
+  const filmIdea = s => ({
+    label: `${s.id.slice(1)} · ${s.subtitle.split(/[,;.]/)[0].slice(0, 34)}`, title: s.subtitle,
+    image_prompt: s.image_prompt, narration_text: s.text, subtitle: s.subtitle,
+    look: "film", tone: "nostalgic", language: "am", motion: motionFor(s.motion_prompt), mood: "nostalgic_1",
+  });
+  $("#funny").replaceChildren(...FUNNY.map(ideaChip));
+  $("#examples").replaceChildren(...data.shots.map(s => ideaChip(filmIdea(s))));
+}
+
+// Fills the whole form from one example (picture, line, look, voice, camera, music).
+function ideaChip(idea) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "chip";
+  chip.textContent = idea.label;
+  chip.title = idea.title || idea.subtitle || idea.narration_text;
+  chip.addEventListener("click", () => {
+    $("#image_prompt").value = idea.image_prompt.slice(0, 400);
+    $("#narration_text").value = idea.narration_text.slice(0, 300);
+    $("#subtitle").value = (idea.subtitle || "").slice(0, 200);
+    for (const k of ["look", "tone", "language", "motion"]) $("#" + k).value = idea[k];
+    const mood = film.moods.find(m => m.url.endsWith(`/${idea.mood}.mp3`));
+    $("#mood").value = mood ? mood.url : "";
+    document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
+    $("#image_prompt").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+  });
+  return chip;
 }
 
 // ---------------------------------------------------------------- studio form
@@ -262,7 +291,8 @@ form.addEventListener("submit", async e => {
   e.preventDefault();
   const f = new FormData(form);
   const body = {};
-  for (const k of ["image_prompt", "narration_text", "gemini_api_key", "cloudflare_account_id", "cloudflare_api_token"]) {
+  for (const k of ["image_prompt", "narration_text", "look", "tone", "language",
+                   "gemini_api_key", "cloudflare_account_id", "cloudflare_api_token"]) {
     body[k] = String(f.get(k) || "").trim();
   }
   makeBtn.disabled = true;
@@ -275,13 +305,17 @@ form.addEventListener("submit", async e => {
     const res = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setStatus(errorText(res, data), true); return; }
-    studio.load({
+    lastShot = {
       image: data.image_url, audio: data.audio_url,
       move: film.motions[f.get("motion")] || film.motions["push-in"],
       text: body.narration_text, subtitle: String(f.get("subtitle") || "").trim(),
       music: f.get("mood") || null,
       label: `Your shot · ${MOTION_LABELS[f.get("motion")] || ""}${f.get("mood") ? " · " + $("#mood").selectedOptions[0].text + " music" : ""}`,
-    });
+    };
+    studio.load(lastShot);
+    $("#save").hidden = false;
+    $("#save-links").replaceChildren();
+    $("#save-status").textContent = "";
     showLog(data.log);
     setStatus(`Done in ${data.seconds.toFixed(1)} s. Press play if it doesn't start by itself.`);
     $("#studio-player").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
@@ -292,6 +326,153 @@ form.addEventListener("submit", async e => {
     clearInterval(timer);
     makeBtn.disabled = false;
   }
+});
+
+// ---------------------------------------------------------------- save as video
+// Records the shot in the visitor's own browser: the picture is drawn on a canvas with the
+// same camera move as the player, the voice and music are mixed with Web Audio, and
+// MediaRecorder writes the file. Nothing runs on the server (its free plan has 0.1 CPU).
+const SIZES = { "16:9": [1280, 720], "9:16": [720, 1280] };
+
+function pickMime() {
+  if (!window.MediaRecorder) return null;
+  return ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4",
+          "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+    .find(t => MediaRecorder.isTypeSupported(t)) || null;
+}
+
+function wrapLines(ctx, text, maxWidth) {
+  const words = text.split(/\s+/).filter(Boolean), lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawFrame(ctx, img, shot, W, H, p, showSubs) {
+  // the square keyframe, cropped to the frame like CSS object-fit: cover
+  const S = Math.min(img.naturalWidth, img.naturalHeight);
+  const winW = W >= H ? S : S * W / H, winH = W >= H ? S * H / W : S;
+  const winX = (img.naturalWidth - winW) / 2, winY = (img.naturalHeight - winH) / 2;
+  const z = shot.move.zoom[0] + (shot.move.zoom[1] - shot.move.zoom[0]) * p;
+  const half = 0.5 / z;
+  const d = Math.min(Math.max(shot.move.drift[0] + (shot.move.drift[1] - shot.move.drift[0]) * p, half), 1 - half);
+  const vw = winW / z, vh = winH / z;
+  ctx.drawImage(img, winX + d * winW - vw / 2, winY + (winH - vh) / 2, vw, vh, 0, 0, W, H);
+
+  const unit = Math.min(W, H);
+  if (showSubs) {
+    const big = Math.round(unit * 0.05), small = Math.round(unit * 0.036), maxW = W * 0.86;
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.font = `600 ${big}px "Noto Sans Ethiopic", "Atkinson Hyperlegible", sans-serif`;
+    const main = wrapLines(ctx, shot.text || "", maxW);
+    ctx.font = `400 ${small}px "Atkinson Hyperlegible", sans-serif`;
+    const sub = wrapLines(ctx, shot.subtitle || "", maxW);
+    let y = H * (W >= H ? 0.94 : 0.84) - sub.length * small * 1.3 - (main.length - 1) * big * 1.3;
+    ctx.shadowColor = "rgba(0,0,0,.85)"; ctx.shadowBlur = unit * 0.02; ctx.fillStyle = "#fff";
+    ctx.font = `600 ${big}px "Noto Sans Ethiopic", "Atkinson Hyperlegible", sans-serif`;
+    for (const l of main) { ctx.fillText(l, W / 2, y); y += big * 1.3; }
+    ctx.font = `400 ${small}px "Atkinson Hyperlegible", sans-serif`;
+    for (const l of sub) { ctx.fillText(l, W / 2, y); y += small * 1.3; }
+    ctx.shadowBlur = 0;
+  }
+  // an honest label, always on (ETHICS.md: AI content is labelled)
+  ctx.font = `700 ${Math.round(unit * 0.026)}px "Atkinson Hyperlegible", sans-serif`;
+  ctx.textAlign = "right"; ctx.fillStyle = "rgba(255,255,255,.8)";
+  ctx.shadowColor = "rgba(0,0,0,.7)"; ctx.shadowBlur = unit * 0.01;
+  ctx.fillText("Made with AI · Geter Studio", W - unit * 0.03, unit * 0.05);
+  ctx.shadowBlur = 0;
+}
+
+async function recordShot(shot, ratio, onProgress) {
+  const mime = pickMime();
+  if (!mime) throw new Error("This browser can't record video. Try Chrome, Edge or Safari.");
+  const actx = new AudioContext();            // created first, inside the click, for Safari
+  if (actx.state !== "running") await actx.resume().catch(() => {});
+  if (actx.state !== "running") { actx.close(); throw new Error("The browser blocked sound. Tap “Save as video” again."); }
+  const [W, H] = SIZES[ratio];
+  const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const ctx = canvas.getContext("2d");
+  const img = new Image();
+  img.src = shot.image;
+  const fetchAudio = url => fetch(url).then(r => r.arrayBuffer()).then(b => actx.decodeAudioData(b));
+  const [voice, music] = await Promise.all([
+    fetchAudio(shot.audio), shot.music ? fetchAudio(shot.music) : null, img.decode(),
+    document.fonts.load('600 40px "Noto Sans Ethiopic"').catch(() => {}),
+  ]);
+  const seconds = Math.max(voice.duration + 0.8, 3.5);      // same length as the player
+  const dest = actx.createMediaStreamDestination();
+  const t0 = actx.currentTime + 0.15;
+  const vsrc = actx.createBufferSource();
+  vsrc.buffer = voice; vsrc.connect(dest); vsrc.start(t0);
+  if (music) {
+    const msrc = actx.createBufferSource(), gain = actx.createGain();
+    msrc.buffer = music; msrc.loop = true;
+    gain.gain.setValueAtTime(0.22, t0);
+    gain.gain.setValueAtTime(0.22, t0 + Math.max(0, seconds - 1.5));
+    gain.gain.linearRampToValueAtTime(0, t0 + seconds);
+    msrc.connect(gain).connect(dest); msrc.start(t0); msrc.stop(t0 + seconds + 0.1);
+  }
+  drawFrame(ctx, img, shot, W, H, 0, false);
+  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+  const chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const stopped = new Promise(r => { rec.onstop = r; });
+  rec.start(250);
+  await new Promise(resolve => {
+    const tick = () => {
+      const t = actx.currentTime - t0;                // the audio clock keeps picture and sound together
+      const p = Math.min(Math.max(t / seconds, 0), 1);
+      drawFrame(ctx, img, shot, W, H, p, t > 0.3 && t < seconds - 0.3);
+      onProgress(Math.min(Math.max(t, 0), seconds), seconds);
+      if (t >= seconds) resolve(); else requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  rec.stop();
+  await stopped;
+  stream.getTracks().forEach(tr => tr.stop());
+  actx.close();
+  const type = mime.split(";")[0];
+  return new File(chunks, `geter-shot-${ratio.replace(":", "x")}.${type === "video/mp4" ? "mp4" : "webm"}`, { type });
+}
+
+$("#save-video").addEventListener("click", async () => {
+  if (!lastShot) return;
+  const btn = $("#save-video"), st = $("#save-status"), links = $("#save-links");
+  const ratio = $("#studio-player").dataset.ratio || "16:9";
+  btn.disabled = true; st.classList.remove("err"); links.replaceChildren();
+  studio.stop();
+  try {
+    const file = await recordShot(lastShot, ratio, (t, total) => {
+      st.textContent = `Recording your ${ratio} video… ${t.toFixed(0)} / ${total.toFixed(0)} s. Keep this tab open.`;
+    });
+    const url = URL.createObjectURL(file);
+    const a = Object.assign(document.createElement("a"), { href: url, download: file.name, className: "btn btn-line", textContent: "⬇ Download " + file.name.split(".").pop().toUpperCase() });
+    links.append(a);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      const share = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-line", textContent: "↗ Share" });
+      share.addEventListener("click", () => navigator.share({ files: [file], title: "My Geter Studio shot" }).catch(() => {}));
+      links.append(share);
+    }
+    st.textContent = `Your video is ready (${(file.size / 1e6).toFixed(1)} MB).` +
+      (file.type === "video/webm" ? " This browser saves WebM; for WhatsApp, Chrome or Safari save MP4." : "");
+    a.click();
+  } catch (e) {
+    st.textContent = e.message || "Couldn't record the video.";
+    st.classList.add("err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// language switch: a hint in the line box when it is empty
+$("#language").addEventListener("change", e => {
+  $("#narration_text").placeholder = e.target.value === "en" ? "Write the line in English" : "መስመሩን በአማርኛ ይጻፉ";
 });
 
 // ---------------------------------------------------------------- start

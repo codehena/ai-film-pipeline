@@ -79,3 +79,9 @@ Each licence below was read at its official source on **2026-11-26** (link in th
 - **Provenance:** keep watermarks and provenance metadata (SynthID, C2PA) intact, and don't strip metadata in the export.
 - **Style:** the look is described by its qualities (gouache, hand-painted, golden light), never by naming a living artist.
 - **In class:** say aloud when presenting that the pictures, voice and music were generated with AI.
+
+## Geter Studio (the live web app)
+- **Labelled videos:** a visitor's saved video always carries "Made with AI · Geter Studio" in the corner; the page draws it into every frame, so a saved clip can't leave without the label.
+- **No photo-real people:** the looks on offer (painted, cartoon, comic book, clay) are all illustration styles with stylised faces. A realistic-photo look was left out on purpose, so the studio can't be used to fake a photo of a real person.
+- **Fixed choices only:** looks and voice tones are picked from a list on the server; the browser can't send its own style prompt.
+- **Keys:** a visitor's keys are used for one request and forgotten: never stored or logged, and removed from error messages (see README, Secrets).
