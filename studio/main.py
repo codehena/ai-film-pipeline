@@ -30,6 +30,7 @@ EXAMPLE = STATIC / "example" / "example.json"   # made once by scripts/make_exam
 MEASURED = measured(config.ROOT / "runs.jsonl")  # read once at start-up: the log doesn't change
 RATE_LIMIT = 6            # live shots per visitor...
 RATE_WINDOW_S = 600       # ...per 10 minutes (they use their own keys, but our server is small)
+PROXY_HOPS = 2            # Cloudflare, then Render's load balancer (see client_ip)
 SHOT_DEADLINE_S = 90      # a visitor always gets an answer within this (FAILURES.md F-29)
 _shots = ThreadPoolExecutor(max_workers=4, thread_name_prefix="shot")
 
@@ -44,15 +45,18 @@ _recent: dict[str, deque] = defaultdict(deque)
 
 
 def client_ip(request: Request) -> str:
-    """The visitor's IP as Render's proxy saw it: the LAST X-Forwarded-For entry.
+    """The visitor's IP, from the X-Forwarded-For entries our own proxies added.
 
-    Render keeps whatever X-Forwarded-For the visitor sent and adds the address it saw
-    at the end, so only the last entry can be trusted. Reading the first one let anyone
-    reset the rate limit by sending a made-up header (FAILURES.md F-27).
+    On the live site a request passes two proxies, and each ADDS one entry at the end:
+        [whatever the visitor wrote], visitor (added by Cloudflare), Cloudflare server (added by Render)
+    So the visitor is the entry PROXY_HOPS from the right. The first entry can be faked by
+    the visitor; the last one is a Cloudflare server that changes between requests
+    (FAILURES.md F-27). With fewer entries (run locally, no proxy) the connection's own
+    address is used.
     """
     hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
-    if hops:
-        return hops[-1]
+    if len(hops) >= PROXY_HOPS:
+        return hops[-PROXY_HOPS]
     return request.client.host if request.client else "unknown"
 
 
