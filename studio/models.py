@@ -19,17 +19,16 @@ Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 # so the browser can never send a free-form style prompt.
 Look = Literal["film", "cartoon", "comic", "clay"]
 Tone = Literal["nostalgic", "cheerful", "dramatic", "excited"]
-Language = Literal["am", "en"]
 
 
 class ShotRequest(BaseModel):
     """What a visitor sends: one picture prompt, one narration line, the look and voice,
-    and their own keys. Look, tone and language default to the film's own."""
+    and their own keys. Look and tone default to the film's own; the language is detected
+    from the line itself (runner.detect_language)."""
     image_prompt: Prompt
     narration_text: Line
     look: Look = "film"
     tone: Tone = "nostalgic"
-    language: Language = "am"
     gemini_api_key: SecretStr = Field(min_length=1, max_length=200)
     cloudflare_account_id: SecretStr = Field(min_length=1, max_length=200)
     cloudflare_api_token: SecretStr = Field(min_length=1, max_length=200)

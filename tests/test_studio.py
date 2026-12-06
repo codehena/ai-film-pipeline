@@ -176,7 +176,7 @@ def test_film_offers_every_mood_track_and_serves_it(studio):
         assert client.get(m["url"]).status_code == 200
 
 
-def test_look_tone_and_language_change_the_prompt_and_voice(studio):
+def test_look_tone_and_detected_language_change_the_prompt_and_voice(studio):
     client, fakes, _ = studio
     seen = {}
 
@@ -193,7 +193,7 @@ def test_look_tone_and_language_change_the_prompt_and_voice(studio):
         return gen, syn
     main.app.dependency_overrides[main.provider_factory] = lambda: bind
     r = client.post("/api/shot", json={**SHOT, "narration_text": "This goat has had eleven coffees.",
-                                       "look": "cartoon", "tone": "excited", "language": "en"})
+                                       "look": "cartoon", "tone": "excited"})
     assert r.status_code == 200
     assert "cartoon" in seen["prompt"] and "Ethiopian highland" not in seen["prompt"]
     assert seen["style"] == runner.TONES["excited"] and seen["lang"] == "en"
@@ -207,7 +207,7 @@ def test_default_choices_are_the_films_own_style_and_voice(studio):
     assert board["voice"]["style"] == film["voice"]["style"] and board["voice"]["language_code"] == "am"
 
 
-@pytest.mark.parametrize("change", [{"look": "photo"}, {"tone": "angry"}, {"language": "fr"}])
+@pytest.mark.parametrize("change", [{"look": "photo"}, {"tone": "angry"}])
 def test_unknown_choices_are_rejected(studio, change):
     client, fakes, _ = studio
     assert client.post("/api/shot", json={**SHOT, **change}).status_code == 422
@@ -236,12 +236,13 @@ def test_a_failing_picture_says_which_key_to_check(studio):
 
 
 def test_page_offers_the_key_guide_choices_and_video_save(studio):
-    from studio.models import Language, Look, Tone
+    from studio.models import Look, Tone
     from typing import get_args
     client, _, _ = studio
     home = client.get("/").text
     assert "How to get your 3 free keys" in home and "Create a Workers AI API Token" in home
-    for name, choices in (("look", Look), ("tone", Tone), ("language", Language)):
+    assert 'id="language"' not in home                 # detected from the line, no menu
+    for name, choices in (("look", Look), ("tone", Tone)):
         for value in get_args(choices):                 # every option the server accepts
             assert f'value="{value}"' in home, (name, value)
     assert 'id="save-video"' in home
@@ -376,3 +377,19 @@ def test_page_files_are_rechecked_on_every_visit_but_music_is_cached(studio):
     for path in ("/", "/static/app.js", "/static/styles.css"):
         assert client.get(path).headers.get("cache-control") == "no-cache", path
     assert client.get("/music/happy_1.mp3").headers.get("cache-control") is None
+
+
+@pytest.mark.parametrize("line,lang", [
+    ("ያደግኩት ገጠር ነው።", "am"),
+    ("This goat has had eleven cups of coffee today.", "en"),
+    ("ቡና is ready!", "am"),                        # any Ge'ez letter: read as Amharic
+    ("12:30, OK?", "en"),
+])
+def test_the_language_is_detected_from_the_line(line, lang):
+    assert runner.detect_language(line) == lang
+    assert runner.one_shot_board("a valley", line)["voice"]["language_code"] == lang
+
+
+def test_an_old_page_that_still_sends_a_language_is_not_broken(studio):
+    client, _, _ = studio                            # e.g. a browser with the old page open
+    assert client.post("/api/shot", json={**SHOT, "language": "en"}).status_code == 200

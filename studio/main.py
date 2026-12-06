@@ -150,7 +150,7 @@ def shot(req: ShotRequest, bind=Depends(provider_factory)) -> ShotResult:
     generate, synthesize = bind(*secrets)
     job = _shots.submit(runner.run_one_shot, req.image_prompt, req.narration_text,
                         generate=generate, synthesize=synthesize, secrets=secrets,
-                        look=req.look, tone=req.tone, language=req.language)
+                        look=req.look, tone=req.tone)
     try:
         out = job.result(timeout=SHOT_DEADLINE_S)
     except ShotTimeout:

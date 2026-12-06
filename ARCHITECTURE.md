@@ -145,7 +145,7 @@ GET  /api/film    the film's shots, camera moves, mood tracks, measured numbers 
                   and the keyless example if one was made (scripts/make_example.py)
 POST /api/shot    one shot with the visitor's keys:
    Pydantic (models.py): spaces stripped, prompt 3–400 chars, line 1–300, keys 1–200,
-                         look / tone / language from fixed lists          → else 422, before any call
+                         look / tone from fixed lists; language detected from the line's script → else 422, before any call
    rate limit (main.py): 6 per 10 min per visitor, keyed on Cloudflare's CF-Connecting-IP, one uvicorn process (F-27) → 429
    runner.py: the film's storyboard reduced to one shot → keyframes.run + narration.run
               (same cache, retries and run log as the CLI), keys only in two closures
