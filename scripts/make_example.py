@@ -1,6 +1,7 @@
 """Make the studio's keyless example ONCE, with your own keys from .env (run on your PC).
 
-    py scripts/make_example.py
+    .venv\Scripts\python scripts/make_example.py      (Windows; the project's own Python)
+    .venv/bin/python scripts/make_example.py          (Mac / Linux)
 
 Runs the studio's real code path (studio.runner.run_one_shot) for one shot, the
 "coffee goat" example, and saves what a visitor would get into studio/static/example/:

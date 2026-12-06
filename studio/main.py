@@ -30,7 +30,6 @@ EXAMPLE = STATIC / "example" / "example.json"   # made once by scripts/make_exam
 MEASURED = measured(config.ROOT / "runs.jsonl")  # read once at start-up: the log doesn't change
 RATE_LIMIT = 6            # live shots per visitor...
 RATE_WINDOW_S = 600       # ...per 10 minutes (they use their own keys, but our server is small)
-PROXY_HOPS = 2            # Cloudflare, then Render's load balancer (see client_ip)
 SHOT_DEADLINE_S = 90      # a visitor always gets an answer within this (FAILURES.md F-29)
 _shots = ThreadPoolExecutor(max_workers=4, thread_name_prefix="shot")
 
@@ -45,18 +44,16 @@ _recent: dict[str, deque] = defaultdict(deque)
 
 
 def client_ip(request: Request) -> str:
-    """The visitor's IP, from the X-Forwarded-For entries our own proxies added.
+    """The visitor's IP: the CF-Connecting-IP header Cloudflare sets in front of Render.
 
-    On the live site a request passes two proxies, and each ADDS one entry at the end:
-        [whatever the visitor wrote], visitor (added by Cloudflare), Cloudflare server (added by Render)
-    So the visitor is the entry PROXY_HOPS from the right. The first entry can be faked by
-    the visitor; the last one is a Cloudflare server that changes between requests
-    (FAILURES.md F-27). With fewer entries (run locally, no proxy) the connection's own
-    address is used.
+    One address, set by Cloudflare for the connection it received. X-Forwarded-For was
+    tried twice and is the wrong source here: its first entry is whatever the visitor
+    wrote, and the entries after it depend on proxies we don't control (FAILURES.md F-27).
+    Without Cloudflare (run locally) the connection's own address is used.
     """
-    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
-    if len(hops) >= PROXY_HOPS:
-        return hops[-PROXY_HOPS]
+    cf = request.headers.get("cf-connecting-ip", "").strip()
+    if cf:
+        return cf
     return request.client.host if request.client else "unknown"
 
 
@@ -81,6 +78,17 @@ def provider_factory():
 
 def file_url(path: Path) -> str:
     return "/files/" + path.relative_to(runner.CACHE_DIR).as_posix()
+
+
+@app.middleware("http")
+async def always_fresh_page(request: Request, call_next):
+    """The page and its script/styles are re-checked on every visit (a cheap 304 when
+    unchanged), so after a deploy no browser mixes a new page with old files (F-31).
+    Music, film stills and generated files keep normal caching: they never change in place."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.get("/", include_in_schema=False)

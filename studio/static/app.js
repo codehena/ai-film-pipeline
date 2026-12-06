@@ -529,4 +529,15 @@ preview.addEventListener("ended", stopPreview);
 
 // ---------------------------------------------------------------- start
 if (FILM_URL) { const w = $("#watch"); w.href = FILM_URL; w.hidden = false; }
-fetch("/api/film").then(r => r.json()).then(buildFilm).catch(() => setStatus("Couldn't load the film data.", true));
+// The free server may be waking up or restarting after a deploy: try a few times (F-31).
+async function loadFilm(tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch("/api/film");
+      if (r.ok) return buildFilm(await r.json());
+    } catch { /* not reachable yet */ }
+    if (i < tries - 1) await new Promise(res => setTimeout(res, 2000 * 2 ** i));   // 2, 4, 8 s
+  }
+  setStatus("Couldn't load the film data. Please refresh the page in a minute.", true);
+}
+loadFilm();

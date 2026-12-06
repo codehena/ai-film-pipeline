@@ -30,7 +30,7 @@ Geter Studio  (studio/, FastAPI in Docker on Render's free plan)
 | **Bring your own key** | Visitors spend their own free quota, so the site costs USD 0 and can't be drained by strangers. Keys live only in the request: never stored, logged or echoed (tested). | A visitor needs 3 keys; the page has a step-by-step guide and a pre-made example to look at first. |
 | **Disk cache, not memory** | The free server has 512 MB of RAM; pictures and audio go to disk (capped at 200 MB, oldest deleted first). | Shared by all visitors: a generated file is public to anyone who has its link. |
 | **Video recorded in the browser** | Measured: an FFmpeg render of a 9 s clip takes 10–15 s of CPU, so 2–3 minutes on the free plan's 0.1 CPU. The browser records it in the clip's own length. | Firefox saves WebM instead of MP4. |
-| **In-memory rate limit** | 6 shots per visitor per 10 minutes, keyed on the visitor address Cloudflare adds in front of Render (a visitor can't fake it, FAILURES.md F-27). No extra service. | Resets when the server restarts; correct only for a single server. |
+| **In-memory rate limit** | 6 shots per visitor per 10 minutes, keyed on the visitor address Cloudflare sets (`CF-Connecting-IP`), in one server process (FAILURES.md F-27). No extra service. | Resets when the server restarts; correct only for a single server. |
 | **90 s deadline per shot** | A visitor always gets an answer; slow calls also have 60 s timeouts (F-29). | A shot that finishes late is cached, so pressing again usually returns it at once. |
 | **Free plan** | USD 0. | The server sleeps when nobody visits: the first visit after that is slow. |
 

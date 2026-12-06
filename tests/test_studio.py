@@ -249,26 +249,27 @@ def test_page_offers_the_key_guide_choices_and_video_save(studio):
 
 # ---- audit fixes (FAILURES.md F-27 to F-29)
 
-def _chain(visitor_wrote, visitor, edge):
-    """X-Forwarded-For as the app receives it on Render: [visitor's own], visitor (added by
-    Cloudflare), Cloudflare server (added by Render)."""
-    return ", ".join([h for h in (visitor_wrote, visitor, edge) if h])
-
-
 def test_a_made_up_forwarded_ip_cannot_reset_the_rate_limit(studio):
     client, _, _ = studio
-    codes = [client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": _chain(
-                 f"203.0.113.{i}", "198.51.100.9", f"172.70.0.{i}")}).status_code
-             for i in range(main.RATE_LIMIT + 1)]   # new fake first hop AND a new Cloudflare server
-    assert codes[-1] == 429                          # still counted as the visitor 198.51.100.9
+    codes = [client.post("/api/shot", json=SHOT, headers={
+                 "CF-Connecting-IP": "198.51.100.9",                     # set by Cloudflare
+                 "X-Forwarded-For": f"203.0.113.{i}, 198.51.100.9"}).status_code   # first hop faked
+             for i in range(main.RATE_LIMIT + 1)]
+    assert codes[-1] == 429
 
 
-def test_visitors_behind_the_proxies_are_counted_separately(studio):
+def test_visitors_behind_cloudflare_are_counted_separately(studio):
     client, _, _ = studio
-    for i in range(main.RATE_LIMIT):
-        client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": _chain("", "198.51.100.1", "172.70.0.1")})
-    other = client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": _chain("", "198.51.100.2", "172.70.0.1")})
-    assert other.status_code == 200                  # same Cloudflare server, different visitor
+    for _ in range(main.RATE_LIMIT):
+        client.post("/api/shot", json=SHOT, headers={"CF-Connecting-IP": "198.51.100.1"})
+    other = client.post("/api/shot", json=SHOT, headers={"CF-Connecting-IP": "198.51.100.2"})
+    assert other.status_code == 200
+
+
+def test_the_server_runs_one_process_so_there_is_one_rate_limit_counter():
+    from pipeline.common import config
+    cmd = next(l for l in (config.ROOT / "Dockerfile").read_text().splitlines() if l.startswith("CMD"))
+    assert "--workers 1" in cmd and "forwarded-allow-ips" not in cmd
 
 
 def test_without_proxies_the_connection_address_is_used(studio):
@@ -368,3 +369,10 @@ def test_the_keyless_example_is_served_only_when_it_was_made(studio, tmp_path, m
 def test_the_music_can_be_heard_before_choosing(studio):
     client, _, _ = studio
     assert 'id="listen"' in client.get("/").text
+
+
+def test_page_files_are_rechecked_on_every_visit_but_music_is_cached(studio):
+    client, _, _ = studio
+    for path in ("/", "/static/app.js", "/static/styles.css"):
+        assert client.get(path).headers.get("cache-control") == "no-cache", path
+    assert client.get("/music/happy_1.mp3").headers.get("cache-control") is None
