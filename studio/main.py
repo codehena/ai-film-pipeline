@@ -5,8 +5,11 @@ API docs:      http://127.0.0.1:8000/docs
 """
 from __future__ import annotations
 
+import json
 import time
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as ShotTimeout
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -14,15 +17,21 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from pipeline import music
+from pipeline.common import config
 from pipeline.common.storyboard import load_storyboard
 from pipeline.render import move_for
 
 from . import runner
+from .measured import measured
 from .models import LogRow, ShotRequest, ShotResult
 
 STATIC = Path(__file__).parent / "static"
+EXAMPLE = STATIC / "example" / "example.json"   # made once by scripts/make_example.py
+MEASURED = measured(config.ROOT / "runs.jsonl")  # read once at start-up: the log doesn't change
 RATE_LIMIT = 6            # live shots per visitor...
 RATE_WINDOW_S = 600       # ...per 10 minutes (they use their own keys, but our server is small)
+SHOT_DEADLINE_S = 90      # a visitor always gets an answer within this (FAILURES.md F-29)
+_shots = ThreadPoolExecutor(max_workers=4, thread_name_prefix="shot")
 
 app = FastAPI(title="Geter Studio",
               description="One shot of the ገጠር – Geter pipeline, live, with your own keys.")
@@ -34,10 +43,25 @@ app.mount("/music", StaticFiles(directory=music.LIBRARY, check_dir=False), name=
 _recent: dict[str, deque] = defaultdict(deque)
 
 
+def client_ip(request: Request) -> str:
+    """The visitor's IP as Render's proxy saw it: the LAST X-Forwarded-For entry.
+
+    Render keeps whatever X-Forwarded-For the visitor sent and adds the address it saw
+    at the end, so only the last entry can be trusted. Reading the first one let anyone
+    reset the rate limit by sending a made-up header (FAILURES.md F-27).
+    """
+    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
+    if hops:
+        return hops[-1]
+    return request.client.host if request.client else "unknown"
+
+
 def rate_limit(request: Request) -> None:
     """A tiny in-memory limiter: enough to stop one visitor hammering a free server."""
-    ip = request.client.host if request.client else "unknown"
-    now, hits = time.time(), _recent[ip]
+    now = time.time()
+    for ip in [k for k, v in _recent.items() if not v or now - v[-1] > RATE_WINDOW_S]:
+        del _recent[ip]                       # forget idle visitors, so the dict can't grow forever
+    hits = _recent[client_ip(request)]
     while hits and now - hits[0] > RATE_WINDOW_S:
         hits.popleft()
     if len(hits) >= RATE_LIMIT:
@@ -77,22 +101,6 @@ MOTIONS = {name: move_dict({"video": {}, "motion_prompt": name})
            for name in ("push-in", "pull-back", "pan left to right", "pan right to left", "static")}
 
 
-@app.get("/api/demo")
-def demo():
-    """What the real film did for shot s01: no key needed."""
-    s01 = load_storyboard()["shots"][0]
-    return {
-        "image_prompt": s01["image_prompt"],
-        "narration_text": s01["narration"]["text"],
-        "subtitle": s01["narration"]["subtitle_en"],
-        "move": move_dict(s01),
-        "image_url": "/static/demo/s01.jpg",
-        "audio_url": "/static/demo/s01.mp3",
-        "log": [{"stage": "keyframes", "status": "ok", "latency_s": 17.0},
-                {"stage": "keyframes", "status": "cache_hit", "latency_s": 0.0}],
-    }
-
-
 @app.get("/api/film")
 def film():
     """Everything the page shows about the film, read from the real storyboard."""
@@ -101,6 +109,9 @@ def film():
         "title": board["title"],
         "logline": board["logline"],
         "motions": MOTIONS,
+        "measured": MEASURED,
+        # a real studio result made earlier, shown (labelled "not live") to visitors without keys
+        "example": json.loads(EXAMPLE.read_text(encoding="utf-8")) if EXAMPLE.exists() else None,
         "moods": [{"id": m, "version": v, "url": f"/music/{music.mood_path(m, v).name}"}
                   for m in music.MOODS for v in music.VERSIONS
                   if music.mood_path(m, v).exists()],   # the ready-made library
@@ -125,10 +136,15 @@ def shot(req: ShotRequest, bind=Depends(provider_factory)) -> ShotResult:
     secrets = [req.gemini_api_key.get_secret_value(), req.cloudflare_account_id.get_secret_value(),
                req.cloudflare_api_token.get_secret_value()]
     generate, synthesize = bind(*secrets)
+    job = _shots.submit(runner.run_one_shot, req.image_prompt, req.narration_text,
+                        generate=generate, synthesize=synthesize, secrets=secrets,
+                        look=req.look, tone=req.tone, language=req.language)
     try:
-        out = runner.run_one_shot(req.image_prompt, req.narration_text, generate=generate,
-                                  synthesize=synthesize, secrets=secrets, look=req.look,
-                                  tone=req.tone, language=req.language)
+        out = job.result(timeout=SHOT_DEADLINE_S)
+    except ShotTimeout:
+        # the job keeps running and caches its result, so a retry is usually instant
+        raise HTTPException(504, "The AI services are slow right now. Your shot may still finish: "
+                                 "press “Make this shot” again in a minute.") from None
     except runner.StudioError as e:
         raise HTTPException(502, str(e)) from None
     return ShotResult(image_url=file_url(out["image"]), audio_url=file_url(out["audio"]),

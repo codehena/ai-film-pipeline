@@ -135,3 +135,24 @@ Wan 2.2 and ACE-Step run in Kaggle notebooks (`notebooks/`, see its README for t
 - **ACE-Step** produced 3 candidates on a T4, and c1 was chosen (EXP-13).
 - **Wan 2.2 TI2V-5B** loads after a RAM patch but runs out of GPU memory at step 0 on a T4 (F-26, EXP-12), so the clip contract is in place and unused.
 - **Notebook environments:** each model gets its own Python 3.11 venv, with the torch trio pinned (F-25).
+
+## Geter Studio, the live web app (`studio/`)
+One FastAPI app in one Docker image on Render's free plan (512 MB RAM, 0.1 CPU). It reuses the pipeline; it doesn't copy it. The trade-offs and known limits are in the README (Architecture & trade-offs).
+
+```
+GET  /            the page (studio/static/)          GET /health   for Render's health check
+GET  /api/film    the film's shots, camera moves, mood tracks, measured numbers (from runs.jsonl),
+                  and the keyless example if one was made (scripts/make_example.py)
+POST /api/shot    one shot with the visitor's keys:
+   Pydantic (models.py): spaces stripped, prompt 3–400 chars, line 1–300, keys 1–200,
+                         look / tone / language from fixed lists          → else 422, before any call
+   rate limit (main.py): 6 per 10 min per visitor, keyed on the LAST X-Forwarded-For entry (F-27) → 429
+   runner.py: the film's storyboard reduced to one shot → keyframes.run + narration.run
+              (same cache, retries and run log as the CLI), keys only in two closures
+   deadline (main.py): answer within 90 s → else 504; each model call has a 60 s timeout (F-29)
+   errors: keys scrubbed, then one plain sentence per known failure (runner.friendly_error) → 502
+```
+
+- **Keys:** a visitor's keys never fall back to the server's own keys, even when empty (F-28). They're never written to disk; the request's own run log is deleted once it's read.
+- **Files:** outputs go to a shared disk cache (`STUDIO_CACHE`, default `/tmp/geter-studio`, capped at 200 MB) and are served from `/files/`.
+- **Video:** recorded in the visitor's browser (canvas + Web Audio + MediaRecorder), with the same move as the player and an always-on "Made with AI" label. The server never encodes video.

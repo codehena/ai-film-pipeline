@@ -301,3 +301,28 @@ What broke, what I tried, what fixed it (or how I worked around it). Write these
 - **Decision:** stop. Each attempt cost about 8 minutes before failing. Even if one worked, the estimate is 30–60 min per clip on a T4, so 2–4 clips by the deadline, not 14. Also, every clip would need checking against the consent terms, because video models redraw figures and can turn heads toward the camera.
 - **Workaround (by design, ARCHITECTURE.md §5):** every shot keeps its Ken Burns move. The clip contract (`shots --export/--import`) is unchanged, so clips from a bigger GPU (A100/L4, or a hosted endpoint) slot in shot by shot without touching anything else.
 - **Lesson:** check the model's minimum VRAM against the free GPU *before* building the pipeline around it. The fallback-first architecture is why this failure cost minutes of film quality and not the film.
+
+### F-27: The rate limit could be reset with a made-up header (studio, live)
+- **Date:** 2026-12-06
+- **Found while:** auditing the live site before sharing it.
+- **What happened:** the Docker command ran uvicorn with `--forwarded-allow-ips='*'`, so uvicorn took the visitor's IP from the **first** `X-Forwarded-For` entry. The visitor writes that entry themselves. Tested on the live site with 7 invalid requests (rejected before any model call) claiming the documentation address 203.0.113.77: the 7th got 429, and the same request claiming 203.0.113.78 got through at once. Anyone could make unlimited shots.
+- **What I checked:** Render's docs don't say how it sets the header. The live test showed it **keeps** what the visitor sent and adds the address it saw.
+- **Fix:** removed the flag. `studio/main.py:client_ip` reads the **last** entry (the one Render's proxy adds). Idle visitors are dropped from the limiter, so it can't grow forever. Tests: a new fake first hop every time still gets 429; two real visitors are counted separately. To check after each deploy: rerun the 7-request test with changing fake first hops and expect a 429.
+- **Lesson:** "trust every proxy" means "trust every client". Only the hop your own proxy adds is evidence.
+
+### F-28: An empty visitor key would have used the server's own keys (studio, latent)
+- **Date:** 2026-12-06
+- **What happened:** the request model accepted `""` as a key, and `"   "` as a picture prompt (it's only stripped later). The providers then treated an empty visitor key as "no key given" and fell back to the `.env` keys (`gemini.py`: `make_client(api_key) if api_key else client()`; `cloudflare.py`: `creds.get(...) or get_secret(...)`).
+- **Why it didn't bite:** the live server has no keys of its own, so the fallback failed with `MissingSecret: ... Copy .env.example to .env`. That message showed internal setup to visitors and made no sense to them. Anyone who ran the image with `--env-file .env` would have lent their keys to every visitor.
+- **Fix:** `studio/models.py` strips spaces before the length checks (picture ≥ 3, line ≥ 1, each key 1–200 characters) and returns 422 before any call. A caller's key in the providers is now either used or refused (`PermanentError`), never swapped for the `.env` key. The CLI path (`None`) is unchanged. Tests cover blank text, empty keys, trimmed keys, and the no-fallback rule with server keys set in the environment.
+
+### F-29: A visitor's request had no time limit (studio)
+- **Date:** 2026-12-06
+- **What happened:** the studio reused the CLI's patience. That means Cloudflare with 120 s × 3 tries, the voice with 4 tries, no timeout at all on the Gemini client, and up to 120 s of waiting when a server asked for it. One shot could keep a visitor watching "Working… N s" for several minutes.
+- **Fix:** each model call on the visitor path has a 60 s timeout (`runner.CALL_TIMEOUT_S`; the Gemini client for a visitor's key gets `timeout`). The whole shot runs in a small thread pool, and the visitor gets an answer within 90 s (`main.SHOT_DEADLINE_S`): a 504 with "The AI services are slow right now… press again in a minute". The job keeps running and caches its result, so the next press is usually instant. Tested with a fake provider that sleeps past a short deadline. The CLI's retries are unchanged.
+
+### F-30: The demo endpoint showed a number nobody measured (studio)
+- **Date:** 2026-12-06
+- **What happened:** `/api/demo` returned a hard-coded log row, `keyframes ok 17.0 s`. Shot s01's measured times in `runs.jsonl` are 21.2, 15.7 and 12.1 s. The page didn't even call the endpoint. The page's test count ("250") was also typed by hand and would have drifted.
+- **Fix:** removed `/api/demo`. The page's numbers now come from `studio/measured.py`, which reads `runs.jsonl` at start-up (median and p90 per stage, cache hits, errors), and the hand-typed test count is gone. The keyless example is a real studio result made once by `scripts/make_example.py`, shown with the log recorded at the time and labelled "made earlier · not live".
+- **Lesson:** a number on the page is a claim. Compute it from the log or don't show it.

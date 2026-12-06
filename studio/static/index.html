@@ -86,10 +86,11 @@
 
     <div class="stats">
       <div><b>USD 0</b><span>free tiers only</span></div>
+      <div><b id="m-picture">–</b><span id="m-picture-note">typical time for one AI picture</span></div>
+      <div><b id="m-hits">–</b><span>pictures reused from the cache, with no AI call</span></div>
       <div><b>1</b><span>voice request for the whole narration</span></div>
-      <div><b id="test-count">250</b><span>automated tests</span></div>
-      <div><b>2</b><span>aspect ratios from one square keyframe</span></div>
     </div>
+    <p class="mute small" id="m-source">Measured from <code>runs.jsonl</code>, the project's log of every model call.</p>
   </div>
 </section>
 
@@ -157,7 +158,10 @@
         <input id="subtitle" name="subtitle" maxlength="200" value="I grew up in the countryside. Mornings always begin with the scent of flowers.">
 
         <label for="mood">Music</label>
-        <select id="mood" name="mood"><option value="">No music</option></select>
+        <div class="pick">
+          <select id="mood" name="mood"><option value="">No music</option></select>
+          <button class="btn btn-line" id="listen" type="button" aria-pressed="false">▶ Listen</button>
+        </div>
 
         <fieldset>
           <legend>Your free keys</legend>

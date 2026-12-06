@@ -7,7 +7,13 @@ the real value is read only with .get_secret_value(), inside the request.
 """
 from typing import Literal
 
-from pydantic import BaseModel, Field, SecretStr
+from typing import Annotated
+
+from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
+
+# Spaces are stripped before the length check, so "   " is not a picture and " " not a line.
+Prompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=400)]
+Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
 # The choices a visitor can make. The words are keys into runner.LOOKS / runner.TONES,
 # so the browser can never send a free-form style prompt.
@@ -19,14 +25,20 @@ Language = Literal["am", "en"]
 class ShotRequest(BaseModel):
     """What a visitor sends: one picture prompt, one narration line, the look and voice,
     and their own keys. Look, tone and language default to the film's own."""
-    image_prompt: str = Field(min_length=3, max_length=400)
-    narration_text: str = Field(min_length=1, max_length=300)
+    image_prompt: Prompt
+    narration_text: Line
     look: Look = "film"
     tone: Tone = "nostalgic"
     language: Language = "am"
-    gemini_api_key: SecretStr
-    cloudflare_account_id: SecretStr
-    cloudflare_api_token: SecretStr
+    gemini_api_key: SecretStr = Field(min_length=1, max_length=200)
+    cloudflare_account_id: SecretStr = Field(min_length=1, max_length=200)
+    cloudflare_api_token: SecretStr = Field(min_length=1, max_length=200)
+
+    @field_validator("gemini_api_key", "cloudflare_account_id", "cloudflare_api_token", mode="before")
+    @classmethod
+    def _strip_key(cls, v):
+        """A pasted key often carries a space or newline; an empty one is refused (422)."""
+        return v.strip() if isinstance(v, str) else v
 
 
 class LogRow(BaseModel):

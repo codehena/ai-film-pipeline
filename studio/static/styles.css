@@ -218,5 +218,8 @@ details.keyhelp { margin: 6px 0 4px; background: var(--gold-soft); border-color:
 .keyhelp-body ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .92rem; }
 .keyhelp-body p { margin: 8px 0 0; font-size: .92rem; }
 .save { margin-top: 14px; display: grid; gap: 8px; }
+.pick { display: flex; gap: 8px; }
+.pick select { flex: 1; min-width: 0; }
+.pick .btn { min-height: 44px; padding: 0 14px; white-space: nowrap; }
 .save .status { margin-top: 0; }
 .save-links { display: flex; flex-wrap: wrap; gap: 10px; }
