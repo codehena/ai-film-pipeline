@@ -3,7 +3,9 @@
 The real providers are swapped for fakes with FastAPI's dependency_overrides,
 so no network call is ever made and no real key is needed.
 """
+import json
 import wave
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -57,15 +59,6 @@ def test_health_and_home_page(studio):
     client, _, _ = studio
     assert client.get("/health").json() == {"status": "ok"}
     assert "Geter Studio" in client.get("/").text
-
-
-def test_demo_needs_no_key_and_its_files_exist(studio):
-    client, fakes, _ = studio
-    demo = client.get("/api/demo").json()
-    assert demo["narration_text"] and demo["image_prompt"]
-    assert client.get(demo["image_url"]).status_code == 200
-    assert client.get(demo["audio_url"]).status_code == 200
-    assert fakes.calls == []                  # the demo never calls a model
 
 
 def test_film_lists_all_ten_shots_with_their_files_and_moves(studio):
@@ -252,3 +245,114 @@ def test_page_offers_the_key_guide_choices_and_video_save(studio):
         for value in get_args(choices):                 # every option the server accepts
             assert f'value="{value}"' in home, (name, value)
     assert 'id="save-video"' in home
+
+
+# ---- audit fixes (FAILURES.md F-27 to F-29)
+
+def test_a_made_up_forwarded_ip_cannot_reset_the_rate_limit(studio):
+    client, _, _ = studio
+    codes = [client.post("/api/shot", json=SHOT,
+                         headers={"X-Forwarded-For": f"203.0.113.{i}, 198.51.100.9"}).status_code
+             for i in range(main.RATE_LIMIT + 1)]           # a new fake first hop every time
+    assert codes[-1] == 429                                  # still counted as 198.51.100.9
+
+
+def test_visitors_behind_the_proxy_are_counted_separately(studio):
+    client, _, _ = studio
+    for _ in range(main.RATE_LIMIT):
+        client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": "198.51.100.1"})
+    other = client.post("/api/shot", json=SHOT, headers={"X-Forwarded-For": "198.51.100.2"})
+    assert other.status_code == 200
+
+
+@pytest.mark.parametrize("change", [
+    {"image_prompt": "     "}, {"narration_text": "   "},
+    {"gemini_api_key": ""}, {"cloudflare_api_token": "   "}, {"cloudflare_account_id": "\t"},
+])
+def test_blank_text_or_empty_keys_are_rejected(studio, change):
+    client, fakes, _ = studio
+    assert client.post("/api/shot", json={**SHOT, **change}).status_code == 422
+    assert fakes.calls == []
+
+
+def test_pasted_keys_are_trimmed(studio):
+    client, fakes, _ = studio
+    client.post("/api/shot", json={**SHOT, "gemini_api_key": "  gem-fake-111\t"})
+    assert fakes.bound[0][0] == "gem-fake-111"
+
+
+def test_a_callers_empty_key_never_falls_back_to_the_server_keys(monkeypatch):
+    from pipeline.common.retry import PermanentError
+    from pipeline.providers import cloudflare, gemini
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "server-token-should-not-be-used")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "server-account-should-not-be-used")
+    with pytest.raises(PermanentError):
+        cloudflare._headers({"api_token": "", "account_id": "x"})
+    with pytest.raises(PermanentError):
+        cloudflare._base({"api_token": "x", "account_id": " "})
+    assert "server-token" in cloudflare._headers(None)["Authorization"]   # the CLI still uses .env
+    with pytest.raises(PermanentError):
+        gemini.synthesize(model="m", text="t", voice_name="v", style=None, style_mode="none",
+                          language_code="am", out_path=Path("unused.wav"), api_key="  ")
+
+
+def test_a_slow_shot_answers_504_within_the_deadline(studio, monkeypatch):
+    import time as _time
+    client, fakes, _ = studio
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(main, "SHOT_DEADLINE_S", 0.5)
+    pool = ThreadPoolExecutor(max_workers=1)        # its own pool, so the test can wait for it
+    monkeypatch.setattr(main, "_shots", pool)
+
+    def slow_bind(g, a, t):
+        generate, synthesize = fakes.bind(g, a, t)
+
+        def slow(**kw):
+            _time.sleep(2)
+            return generate(**kw)
+        return slow, synthesize
+    main.app.dependency_overrides[main.provider_factory] = lambda: slow_bind
+    started = _time.perf_counter()
+    r = client.post("/api/shot", json=SHOT)
+    assert r.status_code == 504 and "slow" in r.json()["detail"]
+    assert _time.perf_counter() - started < 1.5
+    pool.shutdown(wait=True)                        # the late job finishes (and caches) quietly
+
+
+def test_the_old_made_up_demo_endpoint_is_gone(studio):
+    client, _, _ = studio
+    assert client.get("/api/demo").status_code == 404
+
+
+def test_measured_numbers_come_from_the_run_log(tmp_path):
+    from studio.measured import measured
+    log = tmp_path / "runs.jsonl"
+    rows = [{"stage": "keyframes", "status": "ok", "latency_s": s} for s in (10.0, 20.0, 30.0)]
+    rows += [{"stage": "keyframes", "status": "cache_hit", "latency_s": 0.0}] * 2
+    rows += [{"stage": "narration", "status": "error", "latency_s": 1.0}]
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    m = measured(log)
+    assert m["log_lines"] == 6 and m["cost_usd"] is None             # free tiers: no price recorded
+    assert m["pictures"] == {"calls": 3, "errors": 0, "cache_hits": 2, "median_s": 20.0,
+                             "p90_s": m["pictures"]["p90_s"]}
+    assert m["voice"]["errors"] == 1 and m["voice"]["median_s"] is None
+    assert measured(tmp_path / "missing.jsonl") == {}
+
+
+def test_the_page_gets_the_real_measured_numbers(studio):
+    client, _, _ = studio
+    m = client.get("/api/film").json()["measured"]
+    assert m == main.MEASURED and m["pictures"]["calls"] > 0
+
+
+def test_the_keyless_example_is_served_only_when_it_was_made(studio, tmp_path, monkeypatch):
+    client, _, _ = studio
+    monkeypatch.setattr(main, "EXAMPLE", tmp_path / "example.json")
+    assert client.get("/api/film").json()["example"] is None
+    (tmp_path / "example.json").write_text(json.dumps({"narration_text": "hi", "log": []}))
+    assert client.get("/api/film").json()["example"]["narration_text"] == "hi"
+
+
+def test_the_music_can_be_heard_before_choosing(studio):
+    client, _, _ = studio
+    assert 'id="listen"' in client.get("/").text

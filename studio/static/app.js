@@ -222,6 +222,9 @@ function buildFilm(data) {
   const moodSel = $("#mood");
   moodSel.append(...data.moods.map(m => new Option(`${m.id[0].toUpperCase() + m.id.slice(1)} ${m.version}`, m.url)));
   if (data.moods.length) moodSel.value = data.moods[0].url;   // nostalgic 1, the film's own mood
+  $("#listen").disabled = !moodSel.value;
+  showMeasured(data.measured);
+  showExample(data.example);
   const filmIdea = s => ({
     label: `${s.id.slice(1)} · ${s.subtitle.split(/[,;.]/)[0].slice(0, 34)}`, title: s.subtitle,
     image_prompt: s.image_prompt, narration_text: s.text, subtitle: s.subtitle,
@@ -474,6 +477,55 @@ $("#save-video").addEventListener("click", async () => {
 $("#language").addEventListener("change", e => {
   $("#narration_text").placeholder = e.target.value === "en" ? "Write the line in English" : "መስመሩን በአማርኛ ይጻፉ";
 });
+
+// ---------------------------------------------------------------- measured numbers
+// Filled from /api/film, which computes them from runs.jsonl: nothing here is typed by hand.
+function showMeasured(m) {
+  if (!m || !m.pictures || !m.pictures.calls) { $("#m-source").hidden = true; return; }
+  $("#m-picture").textContent = `${m.pictures.median_s} s`;
+  $("#m-picture-note").textContent = `typical time for one AI picture (median of ${m.pictures.calls} calls)`;
+  $("#m-hits").textContent = String(m.pictures.cache_hits);
+  $("#m-source").append(` ${m.log_lines} lines so far.`);
+}
+
+// ---------------------------------------------------------------- keyless example
+// A real studio result made earlier (scripts/make_example.py), so a visitor without keys
+// can see what they would get. Always labelled as not live.
+function showExample(ex) {
+  if (!ex) return;
+  const mood = film.moods.find(m => m.url.endsWith(`/${ex.mood}.mp3`));
+  studio.load({ image: ex.image_url, audio: ex.audio_url, text: ex.narration_text, subtitle: ex.subtitle,
+                move: film.motions[ex.motion] || film.motions["push-in"], music: mood ? mood.url : null,
+                label: `Example made earlier (${ex.made_on}) · not live` });
+  showLog(ex.log);
+  $("#explain").textContent = "This is a real studio result, made earlier with the “coffee goat” example; " +
+    "the table shows the log recorded then. Your own shot will replace it.";
+}
+
+// ---------------------------------------------------------------- music preview
+// Hear a track before choosing it: the first 15 seconds, stopped by any new choice.
+const preview = new Audio();
+let previewTimer = 0;
+function stopPreview() {
+  preview.pause();
+  clearTimeout(previewTimer);
+  $("#listen").textContent = "▶ Listen";
+  $("#listen").setAttribute("aria-pressed", "false");
+}
+$("#listen").addEventListener("click", () => {
+  const url = $("#mood").value;
+  if (!preview.paused || !url) { stopPreview(); return; }
+  hero.stop(); studio.stop();
+  preview.src = url;
+  preview.currentTime = 0;
+  preview.play().then(() => {
+    $("#listen").textContent = "■ Stop";
+    $("#listen").setAttribute("aria-pressed", "true");
+    previewTimer = setTimeout(stopPreview, 15000);
+  }).catch(stopPreview);
+});
+$("#mood").addEventListener("change", () => { stopPreview(); $("#listen").disabled = !$("#mood").value; });
+preview.addEventListener("ended", stopPreview);
 
 // ---------------------------------------------------------------- start
 if (FILM_URL) { const w = $("#watch"); w.href = FILM_URL; w.hidden = false; }

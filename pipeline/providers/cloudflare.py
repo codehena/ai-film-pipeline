@@ -52,14 +52,22 @@ def model_info(model: str) -> ImageModel:
         raise PermanentError(f"unknown image model {model!r}; known: {sorted(MODELS)}") from None
 
 
+def _caller_value(creds: dict, name: str) -> str:
+    value = (creds.get(name) or "").strip()
+    if not value:
+        raise PermanentError(f"no Cloudflare {name.replace('_', ' ')} was given")
+    return value
+
+
 def _headers(creds: dict | None = None) -> dict:
-    """creds: {"account_id", "api_token"} for one caller (BYOK); None = the .env keys."""
-    token = (creds or {}).get("api_token") or config.get_secret("CLOUDFLARE_API_TOKEN")
+    """creds: {"account_id", "api_token"} for one caller (BYOK); None = the .env keys.
+    A caller's creds never fall back to the .env keys, even if empty (FAILURES.md F-28)."""
+    token = _caller_value(creds, "api_token") if creds is not None else config.get_secret("CLOUDFLARE_API_TOKEN")
     return {"Authorization": f"Bearer {token}"}
 
 
 def _base(creds: dict | None = None) -> str:
-    account = (creds or {}).get("account_id") or config.get_secret("CLOUDFLARE_ACCOUNT_ID")
+    account = _caller_value(creds, "account_id") if creds is not None else config.get_secret("CLOUDFLARE_ACCOUNT_ID")
     return API.format(account=account)
 
 
@@ -81,7 +89,8 @@ def image_format(data: bytes) -> str:
 
 
 def text_to_image(*, model: str, prompt: str, params: dict, out_path: Path,
-                  references: list[Path] = (), creds: dict | None = None) -> dict:
+                  references: list[Path] = (), creds: dict | None = None,
+                  timeout_s: float = TIMEOUT_S) -> dict:
     """Run a FLUX model and write the image. Returns info for logging.
 
     params may hold width/height/steps; references are image files to condition on.
@@ -101,10 +110,10 @@ def text_to_image(*, model: str, prompt: str, params: dict, out_path: Path,
         files |= {k: (None, str(v)) for k, v in params.items()}
         for i, ref in enumerate(references):
             files[f"input_image_{i}"] = (Path(ref).name, Path(ref).read_bytes(), "image/jpeg")
-        r = requests.post(url, files=files, headers=_headers(creds), timeout=TIMEOUT_S)
+        r = requests.post(url, files=files, headers=_headers(creds), timeout=timeout_s)
     else:
         r = requests.post(url, json={"prompt": prompt, **params}, headers=_headers(creds),
-                          timeout=TIMEOUT_S)
+                          timeout=timeout_s)
     if r.status_code >= 400:  # keep Cloudflare's explanation (e.g. a rejected field) in the log
         raise requests.HTTPError(f"HTTP {r.status_code}: {r.text[:400]}", response=r)
     if r.headers.get("content-type", "").startswith("image/"):

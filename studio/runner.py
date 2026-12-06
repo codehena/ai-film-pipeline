@@ -27,6 +27,7 @@ from pipeline.providers import cloudflare, gemini
 CACHE_DIR = Path(os.environ.get("STUDIO_CACHE") or Path(tempfile.gettempdir()) / "geter-studio")
 CACHE_MAX_MB = float(os.environ.get("STUDIO_CACHE_MAX_MB", "200"))
 SHOT_ID = "s01"
+CALL_TIMEOUT_S = 60       # one model call; the whole shot has a deadline in main.py (F-29)
 
 
 # Picture looks. "film" is the film's own style_block (read from storyboard.json).
@@ -120,7 +121,7 @@ def provider_closures(gemini_key: str, cf_account: str, cf_token: str):
     creds = {"account_id": cf_account, "api_token": cf_token}
 
     def generate(**kw):
-        return cloudflare.text_to_image(**kw, creds=creds)
+        return cloudflare.text_to_image(**kw, creds=creds, timeout_s=CALL_TIMEOUT_S)
 
     def synthesize(**kw):
         return gemini.synthesize(**kw, api_key=gemini_key)

@@ -15,13 +15,18 @@ API_VERSION = "v1beta"
 _client = None
 
 
-def make_client(api_key: str):
+CALLER_TIMEOUT_S = 60   # a visitor's request must not hang (FAILURES.md F-29)
+
+
+def make_client(api_key: str, timeout_s: float | None = None):
     """A new client for one key. The SDK defaults to the stable v1 API, which rejects
     speechConfig / speechMetadata; speech generation lives on v1beta (FAILURES.md F-06)."""
     from google import genai
     from google.genai import types
 
-    return genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version=API_VERSION))
+    timeout_ms = int(timeout_s * 1000) if timeout_s else None
+    return genai.Client(api_key=api_key,
+                        http_options=types.HttpOptions(api_version=API_VERSION, timeout=timeout_ms))
 
 
 def client():
@@ -78,7 +83,8 @@ def synthesize(
     """Speak `text` and write a WAV file. Returns info about the audio for logging.
 
     api_key: one caller's own key (BYOK). It gets a fresh client for this call only, so
-    it is never cached, shared with another caller, or logged. None uses the .env key.
+    it is never cached, shared with another caller, or logged. None uses the .env key;
+    an empty caller key is refused, never replaced by the .env key (FAILURES.md F-28).
     """
     from google.genai import types
 
@@ -88,7 +94,10 @@ def synthesize(
         ),
         language_code=language_code,
     )
-    api = make_client(api_key) if api_key else client()
+    if api_key is not None and not api_key.strip():
+        from ..common.retry import PermanentError
+        raise PermanentError("no Gemini API key was given")
+    api = make_client(api_key, timeout_s=CALLER_TIMEOUT_S) if api_key is not None else client()
     response = api.models.generate_content(
         model=model,
         contents=build_tts_contents(text, style, style_mode),

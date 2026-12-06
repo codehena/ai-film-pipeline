@@ -65,20 +65,23 @@ def _fake_client(made):
 
 
 def test_gemini_callers_key_gets_its_own_client_and_is_never_cached(tmp_path, monkeypatch):
-    made = []
-    monkeypatch.setattr(gemini, "make_client", lambda key: made.append(key) or _fake_client(made))
+    made, timeouts = [], []
+    monkeypatch.setattr(gemini, "make_client", lambda key, timeout_s=None: (
+        made.append(key), timeouts.append(timeout_s)) and _fake_client(made))
     monkeypatch.setattr(gemini, "_client", None)
     kw = dict(model="tts", text="ሰላም", voice_name="Iapetus", style=None, style_mode="none",
               language_code="am")
     gemini.synthesize(**kw, out_path=tmp_path / "a.wav", api_key="key-caller-a")
     gemini.synthesize(**kw, out_path=tmp_path / "b.wav", api_key="key-caller-b")
     assert made == ["key-caller-a", "key-caller-b"]   # a fresh client per caller
+    assert timeouts == [gemini.CALLER_TIMEOUT_S] * 2  # a visitor's call can't hang (F-29)
     assert gemini._client is None                      # the shared CLI client was never set
 
 
 def test_gemini_without_key_uses_the_shared_env_client(tmp_path, monkeypatch):
     made = []
-    monkeypatch.setattr(gemini, "make_client", lambda key: made.append(key) or _fake_client(made))
+    monkeypatch.setattr(gemini, "make_client",
+                        lambda key, timeout_s=None: made.append(key) or _fake_client(made))
     monkeypatch.setattr(gemini, "_client", None)
     monkeypatch.setenv("GEMINI_API_KEY", "key-from-env")
     kw = dict(model="tts", text="ሰላም", voice_name="Iapetus", style=None, style_mode="none",

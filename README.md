@@ -1,14 +1,42 @@
-# AI Film Pipeline: The Heritage Short
+# ገጠር – Geter: an AI short film, and the open pipeline that made it
 
-A small studio in code. One file, [`storyboard.json`](storyboard.json), describes a 60–90 second family-history film: shots, prompts, narration, music cues. Each pipeline stage reads that file, writes its outputs and logs every model call to [`runs.jsonl`](runs.jsonl). Change one shot and only that shot is regenerated.
+**[Try it live](https://geter-studio.onrender.com)** · **[Watch the film](https://youtube.com/shorts/QUpR2UOz3KM)** · code: this repo
 
-> **Status (2026-11-26, submitted):** the film *ገጠር – Geter* (70.3 s) renders in 16:9 and 9:16 from `storyboard.json`:
-> - Amharic narration (Gemini TTS, one continuous read) with English subtitles
-> - keyframes (Cloudflare FLUX.2 klein, with character reference sheets and word-timed beats) and head-safe Ken Burns motion
-> - the ACE-Step score (candidate c1, generated on Kaggle) ducked under the voice, −14 LUFS
-> - the AI end card
->
-> Wan 2.2 motion clips were tried on a free Kaggle T4 and didn't fit in memory (FAILURES.md F-26), so every shot keeps its Ken Burns move. A pronunciation pass from user test 2 is prepared on branch `feat/pronunciation-pass` (DESIGN.md).
+A 70-second Amharic film about growing up in the Ethiopian countryside. Every picture, the voice and the music were made by AI models, driven by one tested pipeline: one file ([`storyboard.json`](storyboard.json)) describes the film, every model call is cached by a fingerprint of its inputs and logged to [`runs.jsonl`](runs.jsonl). Change one shot and only that shot is remade. The live site plays the film and lets anyone make one shot of their own with their own free keys.
+
+## How it fits together
+
+```
+storyboard.json ─► validate (JSON Schema + story rules)
+                      │
+                      ▼  each stage, each shot: inputs ─► hash ─► cached file? ─► reuse (cache_hit, no call)
+                      │                                                 └─ no ─► model call ─► retry if temporary ─► log
+   narration (Gemini TTS) · keyframes (Cloudflare FLUX.2) · music (ACE-Step, Kaggle GPU) · motion (FFmpeg)
+                      │
+                      ▼
+   assemble ─► outputs/cuts/final-16x9.mp4 and final-9x16.mp4 (subtitles, ducked music, −14 LUFS, AI end card)
+
+Geter Studio  (studio/, FastAPI in Docker on Render's free plan)
+   visitor form ─► checks (Pydantic: lengths, fixed choices, keys present) ─► rate limit (6 shots / 10 min)
+                ─► the same keyframes + narration stages, with the visitor's own keys, 90 s deadline
+                ─► disk cache (/tmp) ─► picture + voice + this request's log ─► played and recorded in the browser
+```
+
+## Architecture & trade-offs (the live site)
+
+| Choice | Why | What it costs / known limit |
+|---|---|---|
+| **No database** | Nothing needs keeping: every output is a file named by the hash of its inputs, so it can always be remade. | Files live in `/tmp` and are lost when the server restarts or redeploys; a repeat then calls the models again. |
+| **Bring your own key** | Visitors spend their own free quota, so the site costs USD 0 and can't be drained by strangers. Keys live only in the request: never stored, logged or echoed (tested). | A visitor needs 3 keys; the page has a step-by-step guide and a pre-made example to look at first. |
+| **Disk cache, not memory** | The free server has 512 MB of RAM; pictures and audio go to disk (capped at 200 MB, oldest deleted first). | Shared by all visitors: a generated file is public to anyone who has its link. |
+| **Video recorded in the browser** | Measured: an FFmpeg render of a 9 s clip takes 10–15 s of CPU, so 2–3 minutes on the free plan's 0.1 CPU. The browser records it in the clip's own length. | Firefox saves WebM instead of MP4. |
+| **In-memory rate limit** | 6 shots per visitor per 10 minutes, keyed on the address Render's proxy adds (a visitor can't fake it, FAILURES.md F-27). No extra service. | Resets when the server restarts; correct only for a single server. |
+| **90 s deadline per shot** | A visitor always gets an answer; slow calls also have 60 s timeouts (F-29). | A shot that finishes late is cached, so pressing again usually returns it at once. |
+| **Free plan** | USD 0. | The server sleeps when nobody visits: the first visit after that is slow. |
+
+Measured so far (from `runs.jsonl`; the page computes the same numbers live): 37 picture calls, median 18.0 s; 48 picture cache hits with no call; 12 voice calls, median 4.7 s. Memory: about 55 MB idle and 57 MB after 3 shots for the app process, measured locally on Windows with fake AI providers. **Not yet measured on Render.**
+
+> **Course result:** submitted 2026-11-26 as the Heritage Short assignment (the film renders in 16:9 and 9:16 from `storyboard.json`). Wan 2.2 motion clips didn't fit a free Kaggle T4 (FAILURES.md F-26), so every shot keeps its Ken Burns move.
 
 ## Quick start
 
@@ -113,7 +141,7 @@ storyboard.json   the contract          schema/      its JSON Schema
 pipeline/         one script per stage  pipeline/common/  shared helpers
 tests/            offline tests         notebooks/   Kaggle GPU notebooks
 runs.jsonl        one line per model call
-scripts/          helper tools (score previews, mood library import)
+scripts/          helper tools (score previews, mood library import, studio example)
 studio/           the web app: portfolio page + live one-shot studio (FastAPI)
 music_library/    ten ready-made tracks, 5 moods x 2 (ACE-Step, MIT)
 Dockerfile  render.yaml   one image for the studio and the CLI; Render deploy
@@ -128,7 +156,9 @@ DESIGN.md  ARCHITECTURE.md  EXPERIMENTS.md  FAILURES.md  COSTS.md  ETHICS.md  RE
 - [x] Step 3b: ACE-Step score: 3 candidates generated on Kaggle T4 (`notebooks/acestep_score.ipynb`)
 - [x] Step 4: final edit (ducking, subtitles, loudness, end card, 9:16 + 16:9), score c1 chosen (EXP-13), user test 2 (DESIGN.md)
 - [ ] Wan 2.2 clips: tried on Kaggle T4, out of memory (FAILURES.md F-26); shots keep their Ken Burns moves, and clips from a ≥ 24 GB GPU slot in through the same contract
-- [ ] Pronunciation pass from user test 2: prepared on `feat/pronunciation-pass`, needs one TTS re-read
+- [x] Geter Studio: live web app (FastAPI, Docker, Render), mood music library, save as video
+- [ ] Pronunciation pass from user test 2: prepared on `feat/pronunciation-pass` (not merged), needs one TTS re-read
+- [ ] Measure the studio's memory on Render (Metrics tab) after a real shot
 
 ## Costs (measured, from `runs.jsonl`; details in [COSTS.md](COSTS.md))
 Everything ran on free tiers, so the film cost **USD 0**.
@@ -138,6 +168,7 @@ Everything ran on free tiers, so the film cost **USD 0**.
 | Narration | Gemini TTS (free tier: 10 requests/day) | 1 request per full read (continuous mode) | about 24 s per read |
 | Keyframes | Cloudflare Workers AI, FLUX.2 klein 4B | 37 images, 0 errors | about 17 s each |
 | Music | ACE-Step 1.5 on a Kaggle T4 | 3 × 75 s candidates | about 60 s each (≈4.5 GPU-min) |
+| Mood library | ACE-Step 1.5 on a Kaggle T4 | 10 × 120 s tracks (5 moods × 2) | median 90.7 s each (≈15 GPU-min) |
 | Motion clips | Wan 2.2 on a Kaggle T4 | 4 attempts, out of memory (F-26) | ≈18 GPU-min, 0 clips |
 | Final cut | FFmpeg, local | re-render after one change | 13–140 s; unchanged segments are cached |
 
