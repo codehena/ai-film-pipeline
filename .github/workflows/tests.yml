@@ -1,0 +1,32 @@
+# Runs the whole test suite on every push and pull request, so "the tests pass" is
+# something anyone can check on GitHub, not just a claim. No keys are needed: every
+# model call in the tests is a fake, and tests/test_secrets.py fails on a real-looking key.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"      # the same as the Docker image
+          cache: pip
+
+      - name: FFmpeg (the render and mixing tests use it)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Test
+        run: python -m pytest -q

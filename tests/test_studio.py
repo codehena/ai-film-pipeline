@@ -448,3 +448,14 @@ def test_identical_calls_at_the_same_moment_use_different_temp_files(tmp_path):
 def test_an_old_page_that_still_sends_a_language_is_not_broken(studio):
     client, _, _ = studio                            # e.g. a browser with the old page open
     assert client.post("/api/shot", json={**SHOT, "language": "en"}).status_code == 200
+
+
+@pytest.mark.parametrize("bad_key", ["SECRETKEY-" + "x" * 250, ["SECRETKEY-in-a-list"], {"k": "SECRETKEY"}])
+def test_a_rejected_request_never_echoes_what_was_sent(studio, bad_key):
+    client, fakes, _ = studio
+    r = client.post("/api/shot", json={**SHOT, "gemini_api_key": bad_key,
+                                       "narration_text": "SECRETLINE-" + "y" * 400})
+    assert r.status_code == 422 and fakes.calls == []
+    assert "SECRET" not in r.text                           # neither the key nor the text comes back
+    fields = {e["loc"][-1] for e in r.json()["detail"]}
+    assert {"gemini_api_key", "narration_text"} <= fields   # but it still says what was wrong
