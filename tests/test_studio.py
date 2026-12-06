@@ -172,3 +172,12 @@ def test_prune_cache_deletes_the_oldest_files_first(tmp_path):
         os.utime(p, (1000 + i, 1000 + i))
     runner.prune_cache(tmp_path, max_mb=2)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["mid.bin", "new.bin"]
+
+
+def test_film_offers_every_mood_track_and_serves_it(studio):
+    client, _, _ = studio
+    moods = client.get("/api/film").json()["moods"]
+    assert [(m["id"], m["version"]) for m in moods] == [
+        (mood, v) for mood in ("nostalgic", "happy", "peaceful", "hopeful", "festive") for v in (1, 2)]
+    for m in moods:
+        assert client.get(m["url"]).status_code == 200

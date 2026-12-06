@@ -25,6 +25,37 @@ from .shots import _merge_runs
 
 STAGE = "music"
 
+# A small ready-made music library, so nobody making a film has to find or generate
+# music: put `"mood": "happy"` (and optionally `"version": 2`) in the storyboard's score
+# block. The tracks were made once with ACE-Step 1.5 (MIT) by notebooks/acestep_moods.ipynb
+# from these exact settings, two versions (seeds) per mood, and live in
+# music_library/<mood>_<version>.mp3. Assembly loops a track if a film is longer than it,
+# trims it to the film and fades it out.
+LIBRARY = config.ROOT / "music_library"
+MOOD_SECONDS = 120
+VERSIONS = (1, 2)
+MOODS = {
+    "nostalgic": {"caption": "warm nostalgic Ethiopian countryside memory, soft krar plucking, airy washint "
+                             "flute, gentle ambient pad, tender pentatonic tizita feeling, slow, no vocals",
+                  "bpm": 70, "key": "A minor"},
+    "happy": {"caption": "bright happy Ethiopian folk tune, playful krar melody, light kebero hand drums, "
+                         "cheerful handclaps, sunny village morning, no vocals",
+              "bpm": 108, "key": "G major"},
+    "peaceful": {"caption": "calm peaceful morning ambience, slow warm pads, soft washint flute phrases, "
+                            "spacious and quiet, gentle and still, no vocals",
+                 "bpm": 60, "key": "D major"},
+    "hopeful": {"caption": "hopeful uplifting cinematic piece, begins soft with solo krar, then strings and "
+                           "warm pads slowly rise to a bright, gentle resolution, no vocals",
+                "bpm": 80, "key": "C major"},
+    "festive": {"caption": "festive Ethiopian holiday celebration, energetic kebero drums, rhythmic handclaps, "
+                           "bright masenqo and krar melody, joyful dance groove, no vocals",
+                "bpm": 118, "key": "D major"},
+}
+
+
+def mood_path(mood: str, version: int = 1) -> Path:
+    return LIBRARY / f"{mood}_{version}.mp3"
+
 
 def caption(storyboard: dict) -> str:
     """One caption for one continuous piece: the cues in order."""
@@ -47,11 +78,20 @@ def candidate_path(storyboard: dict, n: int, out_base: Path | None = None) -> Pa
 
 
 def score_path(storyboard: dict, out_base: Path | None = None) -> Path | None:
-    """The chosen candidate, or None (assembly then uses the placeholder pad)."""
+    """The music under the film, in order of preference:
+    1. `score.chosen`: a candidate generated for this film on Kaggle;
+    2. `score.mood` (+ `score.version`, default 1): a ready-made track from music_library/;
+    3. None: assembly uses the placeholder pad."""
     score = storyboard.get("score") or {}
     n = score.get("chosen")
     if not n:
-        return None
+        mood = score.get("mood")
+        if not mood:
+            return None
+        p = mood_path(mood, score.get("version") or 1)
+        if not p.exists():
+            raise MissingInput(f"score.mood = {mood!r} but {p.name} is not in music_library/")
+        return p
     p = candidate_path(storyboard, n, out_base)
     if not p.exists():
         raise MissingInput(f"score.chosen = {n} but {p.name} is missing; run `music --import`")

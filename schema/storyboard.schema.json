@@ -92,7 +92,9 @@
         "model": { "type": "string", "minLength": 1 },
         "duration_s": { "type": "number", "minimum": 30, "maximum": 180 },
         "candidates": { "type": "integer", "minimum": 1, "maximum": 8 },
-        "chosen": { "type": ["integer", "null"], "minimum": 1, "description": "Which candidate is used in the film (null = placeholder pad)." }
+        "chosen": { "type": ["integer", "null"], "minimum": 1, "description": "Which candidate is used in the film (null = mood track, or the placeholder pad)." },
+        "mood": { "enum": ["nostalgic", "happy", "peaceful", "hopeful", "festive", null], "description": "A ready-made track from music_library/ when no candidate is chosen: no GPU needed." },
+        "version": { "enum": [1, 2, null], "description": "Which of the mood's two tracks (default 1)." }
       }
     },
     "shots": {

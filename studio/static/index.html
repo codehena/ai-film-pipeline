@@ -87,7 +87,7 @@
     <div class="stats">
       <div><b>USD 0</b><span>free tiers only</span></div>
       <div><b>1</b><span>voice request for the whole narration</span></div>
-      <div><b id="test-count">221</b><span>automated tests</span></div>
+      <div><b id="test-count">236</b><span>automated tests</span></div>
       <div><b>2</b><span>aspect ratios from one square keyframe</span></div>
     </div>
   </div>
@@ -111,14 +111,17 @@
         <label for="narration_text">Amharic line <span class="mute">(1 to 3 sentences)</span></label>
         <textarea id="narration_text" name="narration_text" class="am" required maxlength="300">ያደግኩት ገጠር ነው። ጠዋቱ ሁሌም በአበቦች መዓዛ ይጀምራል።</textarea>
 
+        <label for="subtitle">English subtitle <span class="mute">(optional)</span></label>
+        <input id="subtitle" name="subtitle" maxlength="200" value="I grew up in the countryside. Mornings always begin with the scent of flowers.">
+
         <div class="row">
-          <div>
-            <label for="subtitle">English subtitle <span class="mute">(optional)</span></label>
-            <input id="subtitle" name="subtitle" maxlength="200" value="I grew up in the countryside. Mornings always begin with the scent of flowers.">
-          </div>
           <div>
             <label for="motion">Camera</label>
             <select id="motion" name="motion"></select>
+          </div>
+          <div>
+            <label for="mood">Music</label>
+            <select id="mood" name="mood"><option value="">No music</option></select>
           </div>
         </div>
 
@@ -167,7 +170,7 @@ pip install -r requirements.txt</pre></div></li>
         <pre>py -m pipeline validate</pre></div></li>
       <li><div><b>Make the film.</b> Every stage runs in order; finished work is skipped from the cache.
         <pre>py -m pipeline film</pre>
-        Your 16:9 and 9:16 films land in <code>outputs/cuts/</code>. Music: a soft built-in pad by default, or generate a score on a free Kaggle GPU with <code>notebooks/acestep_score.ipynb</code>.</div></li>
+        Your 16:9 and 9:16 films land in <code>outputs/cuts/</code>. Music: pick a mood in <code>storyboard.json</code>, for example <code>"score": {"mood": "happy", "version": 2}</code>. Ten ready-made tracks come with the project, two for each mood (nostalgic, happy, peaceful, hopeful, festive), so there is nothing to find or download.</div></li>
     </ol>
   </div>
 </section>
