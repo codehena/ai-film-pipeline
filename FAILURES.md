@@ -356,3 +356,17 @@ What broke, what I tried, what fixed it (or how I worked around it). Write these
 - **Found while:** the same edge-case review.
 - **What happened:** `run_model_step` wrote to `<shot>_<hash>.part.<ext>`, so two visitors making the identical shot in the same second would write into the same temporary file. That's rare, but it could corrupt a cached file. Separately, a word wider than the frame (e.g. a pasted link) ran off the edge of the subtitles, on the page and in the saved video.
 - **Fix:** the temporary name carries a random suffix (`.part.<8 hex>.<ext>`). A test holds two identical calls open at the same moment and checks that they use different files. The page's subtitles break very long words, and the video recorder cuts such a word into pieces that fit the frame.
+
+### F-35: A rejected request repeated the visitor's key back (studio)
+- **Date:** 2026-12-07
+- **Found while:** re-auditing the live site before publishing. The refusal for a photo request came back with `"input": "a realistic photo of x"`.
+- **What happened:** FastAPI's standard 422 response repeats each invalid value (`input`, and sometimes `ctx`). Reproduced locally: a 260-character Gemini key, or a key sent as a list, came straight back in the response. The page never displayed it, but it was in the response that the browser, its extensions and any proxy can see. That broke the promise that keys are "never echoed".
+- **Fix:** one handler, `main.refuse_without_echo`, returns only each error's field (`loc`), reason (`msg`) and `type`. The page's messages are unchanged. A test sends an over-long key, a key as a list and an over-long line, and checks that none of them comes back while the response still names both fields.
+- **Lesson:** a framework's default error format is a data path too. Audit what it sends back, not just what your own code writes.
+
+### F-36: A test created a folder on the drive, and failed on Linux (tests, found by the first CI run)
+- **Date:** 2026-12-07
+- **Found by:** the first GitHub Actions run, the first time the suite ran on Linux. One test failed with `PermissionError`.
+- **What happened:** `test_the_kaggle_notebook_makes_exactly_these_moods` ran the notebook's whole setup cell with `exec` to read the mood list. That cell also runs `Path("/kaggle/working/moods").mkdir(...)`. On Linux `/kaggle` needs root, so it failed. On Windows the same line had quietly created an empty `C:\kaggle\working\moods` on the developer's drive, so the test passed locally and hid the side effect.
+- **Fix:** the test reads `MOODS`, `SECONDS` and `SEEDS` with `ast.literal_eval` and runs nothing. It also checks `SEEDS` against `music.VERSIONS`. The empty `C:\kaggle` folder can be deleted by hand.
+- **Lesson:** a test that `exec`s code it doesn't own inherits that code's side effects. Read the values instead. And CI on a second operating system found in one run what months of Windows-only runs couldn't.

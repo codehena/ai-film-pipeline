@@ -13,7 +13,8 @@ from concurrent.futures import TimeoutError as ShotTimeout
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from pipeline import music
@@ -78,6 +79,16 @@ def provider_factory():
 
 def file_url(path: Path) -> str:
     return "/files/" + path.relative_to(runner.CACHE_DIR).as_posix()
+
+
+@app.exception_handler(RequestValidationError)
+async def refuse_without_echo(request: Request, exc: RequestValidationError):
+    """A rejected request (422) says which field and why, but never repeats what was sent.
+    FastAPI's default handler echoes each bad value back ("input"), which would include
+    a visitor's key if, say, it was too long (FAILURES.md F-35)."""
+    errors = [{"loc": e.get("loc", []), "msg": e.get("msg", ""), "type": e.get("type", "")}
+              for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.middleware("http")

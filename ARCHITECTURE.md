@@ -152,6 +152,7 @@ POST /api/shot    one shot with the visitor's keys:
               (same cache, retries and run log as the CLI), keys only in two closures
    deadline (main.py): answer within 90 s → else 504; each model call has a 60 s timeout (F-29)
    errors: keys scrubbed, then one plain sentence per known failure (runner.friendly_error) → 502
+   422s name the field and the reason but never repeat what was sent (main.refuse_without_echo, F-35)
 ```
 
 - **Keys:** a visitor's keys never fall back to the server's own keys, even when empty (F-28). They're never written to disk; the request's own run log is deleted once it's read.

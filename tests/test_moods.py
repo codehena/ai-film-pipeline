@@ -64,9 +64,14 @@ def test_a_missing_mood_track_is_a_clear_error(board, tmp_path, monkeypatch):
 def test_the_kaggle_notebook_makes_exactly_these_moods():
     nb = json.loads((config.ROOT / "notebooks" / "acestep_moods.ipynb").read_text(encoding="utf-8"))
     setup = "".join(nb["cells"][1]["source"])
-    ns = {}
-    exec(setup.split("def run")[0], ns)        # just the MOODS / SECONDS / SEEDS block
-    assert ns["MOODS"] == music.MOODS and ns["SECONDS"] == music.MOOD_SECONDS
+    # Read the values without running the cell: running it also creates /kaggle/working,
+    # which Linux refuses and Windows silently made as C:\kaggle (FAILURES.md F-36).
+    import ast
+    values = {node.targets[0].id: ast.literal_eval(node.value) for node in ast.parse(setup).body
+              if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+              and node.targets[0].id in ("MOODS", "SECONDS", "SEEDS")}
+    assert values["MOODS"] == music.MOODS and values["SECONDS"] == music.MOOD_SECONDS
+    assert values["SEEDS"] == list(music.VERSIONS)
 
 
 def _has_ffmpeg():
