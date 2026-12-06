@@ -382,12 +382,67 @@ def test_page_files_are_rechecked_on_every_visit_but_music_is_cached(studio):
 @pytest.mark.parametrize("line,lang", [
     ("ያደግኩት ገጠር ነው።", "am"),
     ("This goat has had eleven cups of coffee today.", "en"),
-    ("ቡና is ready!", "am"),                        # any Ge'ez letter: read as Amharic
-    ("12:30, OK?", "en"),
+    ("My grandmother always made ቡና for every guest who came.", "en"),   # mostly English
+    ("ዛሬ football ተጫወትን።", "am"),                                       # mostly Amharic
+    ("ቡና coffee", "am"),                                                  # a tie: the site's language
+    ("Hello! 😂", "en"),                                                    # emoji are not words
 ])
-def test_the_language_is_detected_from_the_line(line, lang):
+def test_the_language_is_the_majority_of_the_words(line, lang):
     assert runner.detect_language(line) == lang
     assert runner.one_shot_board("a valley", line)["voice"]["language_code"] == lang
+
+
+@pytest.mark.parametrize("line,why", [
+    ("😂😂😂", "Write a few words"), ("...", "Write a few words"), ("2026", "Write a few words"),
+    ("نشأت في الريف", "Amharic or English"),
+])
+def test_a_line_the_voice_cant_read_is_refused_before_any_call(studio, line, why):
+    client, fakes, _ = studio
+    r = client.post("/api/shot", json={**SHOT, "narration_text": line})
+    assert r.status_code == 422 and why in r.text
+    assert fakes.calls == []                         # no picture spent on it
+
+
+@pytest.mark.parametrize("prompt", [
+    "a photorealistic photo of a famous politician", "a DSLR shot of a street", "a realistic goat",
+    "ፎቶ of a market", "a family Photo album",
+])
+def test_requests_for_realistic_photos_are_refused(studio, prompt):
+    client, fakes, _ = studio
+    r = client.post("/api/shot", json={**SHOT, "image_prompt": prompt})
+    assert r.status_code == 422 and "illustrations only" in r.text
+    assert fakes.calls == []
+
+
+@pytest.mark.parametrize("prompt", ["a goat in sunglasses", "photosynthesis in a leaf", "unrealistic dreams"])
+def test_ordinary_pictures_are_not_mistaken_for_photo_requests(studio, prompt):
+    client, _, _ = studio
+    assert client.post("/api/shot", json={**SHOT, "image_prompt": prompt}).status_code == 200
+
+
+def test_the_look_comes_first_and_says_illustration(studio):
+    from pipeline.keyframes import shot_prompt
+    board = runner.one_shot_board("a goat drinking coffee", "hello", look="cartoon")
+    prompt = shot_prompt(board, board["shots"][0])
+    assert prompt.startswith(runner.ILLUSTRATION + " " + runner.LOOKS["cartoon"])
+    assert prompt.index("not a photograph") < prompt.index("a goat drinking coffee")
+
+
+def test_identical_calls_at_the_same_moment_use_different_temp_files(tmp_path):
+    import threading
+    from pipeline.common.modelcall import run_model_step
+    seen, gate = [], threading.Barrier(2)
+
+    def produce(path):
+        seen.append(path.name)
+        gate.wait(timeout=5)                         # both calls are writing at the same time
+        path.write_bytes(b"x")
+        return {}
+    kw = dict(stage="keyframes", shot="s01", provider="fake", model="m", params={}, seed=None, inputs={"same": 1},
+              ext="jpg", produce=produce, out_base=tmp_path, log_path=tmp_path / "log.jsonl")
+    threads = [threading.Thread(target=run_model_step, kwargs=kw) for _ in range(2)]
+    [t.start() for t in threads]; [t.join() for t in threads]
+    assert len(set(seen)) == 2 and all(".part." in n for n in seen)
 
 
 def test_an_old_page_that_still_sends_a_language_is_not_broken(studio):

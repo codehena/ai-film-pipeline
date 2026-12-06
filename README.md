@@ -115,7 +115,7 @@ How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md). Measured cost: 
 
 ## Make your own film (about 30 minutes)
 
-**Try it first, no install:** [geter-studio.onrender.com](https://geter-studio.onrender.com) plays the film shot by shot and makes one shot of your own with your free keys: pick a look (painted, cartoon, comic, clay), a voice (nostalgic, cheerful, dramatic, excited), a line in Amharic or English (detected from the text), a camera move and a mood, then save it as an AI-labelled video recorded in your browser (the `studio/` web app, in Docker on Render's free plan; a step-by-step key guide is on the page).
+**Try it first, no install:** [geter-studio.onrender.com](https://geter-studio.onrender.com) plays the film shot by shot and makes one shot of your own with your free keys: pick a look (painted, cartoon, comic, clay), a voice (nostalgic, cheerful, dramatic, excited), a line in Amharic or English (detected from its words; mixed lines go by the majority), a camera move and a mood, then save it as an AI-labelled video recorded in your browser (the `studio/` web app, in Docker on Render's free plan; a step-by-step key guide is on the page).
 
 1. **Set up** with the Quick start above, and put your free Gemini and Cloudflare keys in `.env`.
 2. **Write your story** in `storyboard.json`: for each shot an `image_prompt`, a `motion_prompt` ("slow push-in", "pan left to right", "static"...) and one line of `narration.text`, in any language Gemini TTS speaks. Run `py -m pipeline validate` until it is clean.

@@ -12,7 +12,6 @@ never written to disk, never logged, and scrubbed from any error text.
 from __future__ import annotations
 
 import copy
-import re
 import os
 import tempfile
 import time
@@ -24,6 +23,8 @@ from pipeline.common.redact import scrub
 from pipeline.common.runlog import read_log
 from pipeline.common.storyboard import load_storyboard
 from pipeline.providers import cloudflare, gemini
+
+from .language import detect_language
 
 CACHE_DIR = Path(os.environ.get("STUDIO_CACHE") or Path(tempfile.gettempdir()) / "geter-studio")
 CACHE_MAX_MB = float(os.environ.get("STUDIO_CACHE_MAX_MB", "200"))
@@ -42,6 +43,8 @@ LOOKS = {
     "clay": "handmade claymation scene, plasticine figures with visible fingerprints, soft studio "
             "light, miniature set, stylised faces, subject centred in frame",
 }
+ILLUSTRATION = "An illustration, not a photograph, not photorealistic, in this style:"
+
 # Voice tones (Gemini TTS style instructions; the style is never spoken).
 # "nostalgic" is the film's own voice.style.
 TONES = {
@@ -92,17 +95,6 @@ def friendly_error(stage: str, raw: str) -> str:
     return f"{hint} (Details: {raw[:300]})"
 
 
-# Amharic is written in Ge'ez script (ፊደል), which has its own Unicode blocks, so the line
-# itself says which language it is: no menu for a visitor to get wrong.
-_ETHIOPIC = re.compile("[ሀ-᎟ⶀ-⷟꬀-꬯]")
-
-
-def detect_language(text: str) -> str:
-    """'am' if the line has any Ge'ez letter, otherwise 'en'. The voice model is told the
-    language so it pronounces the words correctly; it never translates them."""
-    return "am" if _ETHIOPIC.search(text) else "en"
-
-
 def one_shot_board(image_prompt: str, narration_text: str, *, look: str = "film",
                    tone: str = "nostalgic") -> dict:
     """The film's storyboard reduced to one shot carrying the visitor's text.
@@ -112,8 +104,13 @@ def one_shot_board(image_prompt: str, narration_text: str, *, look: str = "film"
     sheets: one image call), and per-line narration (the visitor's single line).
     """
     board = copy.deepcopy(load_storyboard())
+    if look in LOOKS:
+        board["style_block"] = LOOKS[look]
     shot = copy.deepcopy(board["shots"][0])
-    shot.update(id=SHOT_ID, image_prompt=image_prompt.strip(), characters=[])
+    # The look comes FIRST and says "illustration": the visitor's words used to come first,
+    # so "a realistic photo of ..." was sent as exactly that (FAILURES.md F-33).
+    framed = f"{ILLUSTRATION} {board['style_block']}. Scene: {image_prompt.strip()}"
+    shot.update(id=SHOT_ID, image_prompt=framed, characters=[])
     shot.pop("beats", None)
     shot.pop("appearance", None)
     shot["narration"] = {"text": narration_text.strip(), "subtitle_en": ""}
@@ -121,8 +118,6 @@ def one_shot_board(image_prompt: str, narration_text: str, *, look: str = "film"
     board["voice"] = {**board["voice"], "mode": "per_line",
                       "language_code": detect_language(narration_text)}
     board["voice"].pop("pronunciations", None)
-    if look in LOOKS:
-        board["style_block"] = LOOKS[look]
     if tone in TONES:
         board["voice"]["style"] = TONES[tone]
     return board

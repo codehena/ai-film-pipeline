@@ -95,6 +95,7 @@ h3 { font-size: 1.1rem; }
   opacity: 0; transition: opacity .4s;
 }
 .subs.on { opacity: 1; }
+.subs span { overflow-wrap: anywhere; }
 .subs .am { font-size: clamp(.95rem, 2.2vw, 1.25rem); font-weight: 600; display: block; }
 .subs .en { font-size: clamp(.8rem, 1.8vw, 1rem); opacity: .9; display: block; margin-top: 2px; }
 .player[data-ratio="9:16"] .subs { bottom: 12%; }

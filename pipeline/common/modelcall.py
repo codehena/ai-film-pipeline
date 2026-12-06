@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Callable
 
@@ -88,7 +89,9 @@ def run_model_step(
     ext = ext.lstrip(".")
     folder = config.output_dir(stage, out_base)
     out = folder / f"{shot}_{input_hash}.{ext}"
-    tmp = folder / f"{shot}_{input_hash}.part.{ext}"
+    # unique per call: two identical requests at the same moment (two studio visitors)
+    # must not write into the same temporary file (FAILURES.md F-34)
+    tmp = folder / f"{shot}_{input_hash}.part.{uuid.uuid4().hex[:8]}.{ext}"
 
     common = dict(
         stage=stage, shot=shot, provider=provider, model=model, params=params,

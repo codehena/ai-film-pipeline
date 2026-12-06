@@ -5,11 +5,12 @@ field or an over-long prompt is rejected with a 422 and a clear message.
 Keys are SecretStr, so if one is ever printed or logged it shows as '**********';
 the real value is read only with .get_secret_value(), inside the request.
 """
-from typing import Literal
-
-from typing import Annotated
+import re
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
+
+from .language import line_problem
 
 # Spaces are stripped before the length check, so "   " is not a picture and " " not a line.
 Prompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=400)]
@@ -19,6 +20,12 @@ Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 # so the browser can never send a free-form style prompt.
 Look = Literal["film", "cartoon", "comic", "clay"]
 Tone = Literal["nostalgic", "cheerful", "dramatic", "excited"]
+
+# The studio makes illustrations only, so it can't be asked for a realistic photo, e.g. of a
+# real person (ETHICS.md, FAILURES.md F-33). Whole words, any case, English and Amharic.
+PHOTO_WORDS = re.compile(
+    r"\b(photos?|photographs?|photographic|photography|photo-?realistic|photoreal|"
+    r"hyper-?realistic|realistic|realism|dslr|selfies?|headshots?|ፎቶ\w*)\b", re.IGNORECASE)
 
 
 class ShotRequest(BaseModel):
@@ -32,6 +39,23 @@ class ShotRequest(BaseModel):
     gemini_api_key: SecretStr = Field(min_length=1, max_length=200)
     cloudflare_account_id: SecretStr = Field(min_length=1, max_length=200)
     cloudflare_api_token: SecretStr = Field(min_length=1, max_length=200)
+
+    @field_validator("image_prompt")
+    @classmethod
+    def _illustrations_only(cls, v: str) -> str:
+        found = PHOTO_WORDS.search(v)
+        if found:
+            raise ValueError(f"The studio makes illustrations only, not realistic photos. "
+                             f"Please remove “{found.group(0)}”.")
+        return v
+
+    @field_validator("narration_text")
+    @classmethod
+    def _speakable(cls, v: str) -> str:
+        problem = line_problem(v)           # checked before any call: no wasted picture
+        if problem:
+            raise ValueError(problem)
+        return v
 
     @field_validator("gemini_api_key", "cloudflare_account_id", "cloudflare_api_token", mode="before")
     @classmethod

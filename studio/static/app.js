@@ -263,7 +263,12 @@ function setStatus(text, isError = false) {
 
 function errorText(res, data) {
   if (res.status === 422 && Array.isArray(data.detail)) {
-    return "Please check: " + data.detail.map(d => `${d.loc[d.loc.length - 1].replaceAll("_", " ")}: ${d.msg}`).join("; ");
+    const names = { image_prompt: "Picture", narration_text: "What the voice says" };
+    return data.detail.map(d => {
+      const field = d.loc[d.loc.length - 1];
+      const msg = d.msg.replace(/^Value error, /, "");
+      return `${names[field] || field.replaceAll("_", " ")}: ${msg}`;
+    }).join(" ");
   }
   if (typeof data.detail === "string") return data.detail;
   return `Something went wrong (HTTP ${res.status}).`;
@@ -345,7 +350,17 @@ function pickMime() {
 }
 
 function wrapLines(ctx, text, maxWidth) {
-  const words = text.split(/\s+/).filter(Boolean), lines = [];
+  // a word wider than the frame (e.g. a pasted link) is cut into pieces that fit
+  const words = text.split(/\s+/).filter(Boolean).flatMap(w => {
+    if (ctx.measureText(w).width <= maxWidth) return [w];
+    const parts = [];
+    let part = "";
+    for (const ch of w) {
+      if (part && ctx.measureText(part + ch).width > maxWidth) { parts.push(part); part = ch; } else part += ch;
+    }
+    return part ? [...parts, part] : parts;
+  });
+  const lines = [];
   let line = "";
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
