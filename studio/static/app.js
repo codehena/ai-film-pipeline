@@ -18,16 +18,16 @@ const FUNNY = [
   { label: "☕ The coffee goat",
     image_prompt: "a goat wearing tiny sunglasses, sipping coffee from a small cup next to a clay jebena coffee pot, very pleased with himself",
     narration_text: "This goat has had eleven cups of coffee today. He regrets nothing.",
-    subtitle: "", look: "cartoon", tone: "excited", language: "en", motion: "push-in", mood: "happy_1" },
+    subtitle: "", look: "cartoon", tone: "excited", motion: "push-in", mood: "happy_1" },
   { label: "⚽ The penalty chicken",
     image_prompt: "a chicken in a tiny football kit about to take a penalty kick, the whole village watching in suspense",
     narration_text: "The whole village held its breath. This chicken had trained for this moment its entire life.",
-    subtitle: "", look: "comic", tone: "dramatic", language: "en", motion: "pan left to right", mood: "hopeful_2" },
+    subtitle: "", look: "comic", tone: "dramatic", motion: "pan left to right", mood: "hopeful_2" },
   { label: "🎓 Our donkey graduated",
     image_prompt: "a proud donkey wearing a graduation cap and gown, holding a rolled diploma, a happy family cheering behind him",
     narration_text: "አህያችን ዛሬ ተመረቀ! ቤተሰቡ በሙሉ ኮርቶበታል።",
     subtitle: "Our donkey graduated today! The whole family is so proud of him.",
-    look: "clay", tone: "cheerful", language: "am", motion: "push-in", mood: "festive_1" },
+    look: "clay", tone: "cheerful", motion: "push-in", mood: "festive_1" },
 ];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -228,7 +228,7 @@ function buildFilm(data) {
   const filmIdea = s => ({
     label: `${s.id.slice(1)} · ${s.subtitle.split(/[,;.]/)[0].slice(0, 34)}`, title: s.subtitle,
     image_prompt: s.image_prompt, narration_text: s.text, subtitle: s.subtitle,
-    look: "film", tone: "nostalgic", language: "am", motion: motionFor(s.motion_prompt), mood: "nostalgic_1",
+    look: "film", tone: "nostalgic", motion: motionFor(s.motion_prompt), mood: "nostalgic_1",
   });
   $("#funny").replaceChildren(...FUNNY.map(ideaChip));
   $("#examples").replaceChildren(...data.shots.map(s => ideaChip(filmIdea(s))));
@@ -245,7 +245,7 @@ function ideaChip(idea) {
     $("#image_prompt").value = idea.image_prompt.slice(0, 400);
     $("#narration_text").value = idea.narration_text.slice(0, 300);
     $("#subtitle").value = (idea.subtitle || "").slice(0, 200);
-    for (const k of ["look", "tone", "language", "motion"]) $("#" + k).value = idea[k];
+    for (const k of ["look", "tone", "motion"]) $("#" + k).value = idea[k];
     const mood = film.moods.find(m => m.url.endsWith(`/${idea.mood}.mp3`));
     $("#mood").value = mood ? mood.url : "";
     document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
@@ -294,7 +294,7 @@ form.addEventListener("submit", async e => {
   e.preventDefault();
   const f = new FormData(form);
   const body = {};
-  for (const k of ["image_prompt", "narration_text", "look", "tone", "language",
+  for (const k of ["image_prompt", "narration_text", "look", "tone",
                    "gemini_api_key", "cloudflare_account_id", "cloudflare_api_token"]) {
     body[k] = String(f.get(k) || "").trim();
   }
@@ -473,11 +473,6 @@ $("#save-video").addEventListener("click", async () => {
   }
 });
 
-// language switch: a hint in the line box when it is empty
-$("#language").addEventListener("change", e => {
-  $("#narration_text").placeholder = e.target.value === "en" ? "Write the line in English" : "መስመሩን በአማርኛ ይጻፉ";
-});
-
 // ---------------------------------------------------------------- measured numbers
 // Filled from /api/film, which computes them from runs.jsonl: nothing here is typed by hand.
 function showMeasured(m) {
@@ -529,4 +524,15 @@ preview.addEventListener("ended", stopPreview);
 
 // ---------------------------------------------------------------- start
 if (FILM_URL) { const w = $("#watch"); w.href = FILM_URL; w.hidden = false; }
-fetch("/api/film").then(r => r.json()).then(buildFilm).catch(() => setStatus("Couldn't load the film data.", true));
+// The free server may be waking up or restarting after a deploy: try a few times (F-31).
+async function loadFilm(tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch("/api/film");
+      if (r.ok) return buildFilm(await r.json());
+    } catch { /* not reachable yet */ }
+    if (i < tries - 1) await new Promise(res => setTimeout(res, 2000 * 2 ** i));   // 2, 4, 8 s
+  }
+  setStatus("Couldn't load the film data. Please refresh the page in a minute.", true);
+}
+loadFilm();

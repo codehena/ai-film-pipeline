@@ -1,0 +1,27 @@
+{
+ "image_prompt": "a goat wearing tiny sunglasses, sipping coffee from a small cup next to a clay jebena coffee pot, very pleased with himself",
+ "narration_text": "This goat has had eleven cups of coffee today. He regrets nothing.",
+ "subtitle": "",
+ "look": "cartoon",
+ "tone": "excited",
+ "motion": "push-in",
+ "mood": "happy_1",
+ "image_url": "/static/example/shot.jpg",
+ "audio_url": "/static/example/voice.mp3",
+ "log": [
+  {
+   "stage": "keyframes",
+   "status": "ok",
+   "latency_s": 10.175,
+   "error": null
+  },
+  {
+   "stage": "narration",
+   "status": "ok",
+   "latency_s": 8.508,
+   "error": null
+  }
+ ],
+ "seconds": 18.74,
+ "made_on": "2026-12-07"
+}

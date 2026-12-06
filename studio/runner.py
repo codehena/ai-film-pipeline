@@ -12,6 +12,7 @@ never written to disk, never logged, and scrubbed from any error text.
 from __future__ import annotations
 
 import copy
+import re
 import os
 import tempfile
 import time
@@ -76,8 +77,7 @@ _HINTS = {
           "unauthenticated"),
          "Google refused your Gemini API key. Copy it again from aistudio.google.com/apikey."),
         (("no audio", "finish_reason", "safety", "blocked"),
-         "The voice model couldn't read this line. Try rewording it, and check the language "
-         "setting matches the line."),
+         "The voice model couldn't read this line. Try rewording it."),
     ],
 }
 _STAGE_NAME = {"keyframes": "picture", "narration": "voice"}
@@ -92,8 +92,19 @@ def friendly_error(stage: str, raw: str) -> str:
     return f"{hint} (Details: {raw[:300]})"
 
 
+# Amharic is written in Ge'ez script (ፊደል), which has its own Unicode blocks, so the line
+# itself says which language it is: no menu for a visitor to get wrong.
+_ETHIOPIC = re.compile("[ሀ-᎟ⶀ-⷟꬀-꬯]")
+
+
+def detect_language(text: str) -> str:
+    """'am' if the line has any Ge'ez letter, otherwise 'en'. The voice model is told the
+    language so it pronounces the words correctly; it never translates them."""
+    return "am" if _ETHIOPIC.search(text) else "en"
+
+
 def one_shot_board(image_prompt: str, narration_text: str, *, look: str = "film",
-                   tone: str = "nostalgic", language: str = "am") -> dict:
+                   tone: str = "nostalgic") -> dict:
     """The film's storyboard reduced to one shot carrying the visitor's text.
 
     Kept from the film: style block, voice, image model and size, so a visitor's shot
@@ -107,7 +118,8 @@ def one_shot_board(image_prompt: str, narration_text: str, *, look: str = "film"
     shot.pop("appearance", None)
     shot["narration"] = {"text": narration_text.strip(), "subtitle_en": ""}
     board["shots"] = [shot]
-    board["voice"] = {**board["voice"], "mode": "per_line", "language_code": language}
+    board["voice"] = {**board["voice"], "mode": "per_line",
+                      "language_code": detect_language(narration_text)}
     board["voice"].pop("pronunciations", None)
     if look in LOOKS:
         board["style_block"] = LOOKS[look]
@@ -140,14 +152,14 @@ def prune_cache(root: Path = None, max_mb: float = None) -> None:
 
 
 def run_one_shot(image_prompt: str, narration_text: str, *, generate, synthesize,
-                 secrets=(), cache_dir: Path = None, look: str = "film", tone: str = "nostalgic",
-                 language: str = "am") -> dict:
+                 secrets=(), cache_dir: Path = None, look: str = "film",
+                 tone: str = "nostalgic") -> dict:
     """Make (or reuse) one keyframe and one narration line. Returns paths and this run's log."""
     cache_dir = cache_dir or CACHE_DIR
     cache_dir.mkdir(parents=True, exist_ok=True)
     log_path = cache_dir / "logs" / f"{uuid.uuid4().hex}.jsonl"   # this request's lines only
     log_path.parent.mkdir(exist_ok=True)
-    board = one_shot_board(image_prompt, narration_text, look=look, tone=tone, language=language)
+    board = one_shot_board(image_prompt, narration_text, look=look, tone=tone)
     start = time.perf_counter()
     stage = "keyframes"
     try:

@@ -1,6 +1,7 @@
 """Make the studio's keyless example ONCE, with your own keys from .env (run on your PC).
 
-    py scripts/make_example.py
+    .venv\Scripts\python scripts/make_example.py      (Windows; the project's own Python)
+    .venv/bin/python scripts/make_example.py          (Mac / Linux)
 
 Runs the studio's real code path (studio.runner.run_one_shot) for one shot, the
 "coffee goat" example, and saves what a visitor would get into studio/static/example/:
@@ -28,7 +29,7 @@ SHOT = {   # the same as the first "Funny ones" button in studio/static/app.js
     "image_prompt": "a goat wearing tiny sunglasses, sipping coffee from a small cup next to a clay "
                     "jebena coffee pot, very pleased with himself",
     "narration_text": "This goat has had eleven cups of coffee today. He regrets nothing.",
-    "subtitle": "", "look": "cartoon", "tone": "excited", "language": "en",
+    "subtitle": "", "look": "cartoon", "tone": "excited",
     "motion": "push-in", "mood": "happy_1",
 }
 
@@ -41,7 +42,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         out = runner.run_one_shot(SHOT["image_prompt"], SHOT["narration_text"], generate=generate,
                                   synthesize=synthesize, secrets=keys, cache_dir=Path(tmp),
-                                  look=SHOT["look"], tone=SHOT["tone"], language=SHOT["language"])
+                                  look=SHOT["look"], tone=SHOT["tone"])
         OUT.mkdir(parents=True, exist_ok=True)
         shutil.copy(out["image"], OUT / "shot.jpg")
         subprocess.run([config.find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",

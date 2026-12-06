@@ -30,7 +30,7 @@ Geter Studio  (studio/, FastAPI in Docker on Render's free plan)
 | **Bring your own key** | Visitors spend their own free quota, so the site costs USD 0 and can't be drained by strangers. Keys live only in the request: never stored, logged or echoed (tested). | A visitor needs 3 keys; the page has a step-by-step guide and a pre-made example to look at first. |
 | **Disk cache, not memory** | The free server has 512 MB of RAM; pictures and audio go to disk (capped at 200 MB, oldest deleted first). | Shared by all visitors: a generated file is public to anyone who has its link. |
 | **Video recorded in the browser** | Measured: an FFmpeg render of a 9 s clip takes 10–15 s of CPU, so 2–3 minutes on the free plan's 0.1 CPU. The browser records it in the clip's own length. | Firefox saves WebM instead of MP4. |
-| **In-memory rate limit** | 6 shots per visitor per 10 minutes, keyed on the visitor address Cloudflare adds in front of Render (a visitor can't fake it, FAILURES.md F-27). No extra service. | Resets when the server restarts; correct only for a single server. |
+| **In-memory rate limit** | 6 shots per visitor per 10 minutes, keyed on the visitor address Cloudflare sets (`CF-Connecting-IP`), in one server process (FAILURES.md F-27). No extra service. | Resets when the server restarts; correct only for a single server. |
 | **90 s deadline per shot** | A visitor always gets an answer; slow calls also have 60 s timeouts (F-29). | A shot that finishes late is cached, so pressing again usually returns it at once. |
 | **Free plan** | USD 0. | The server sleeps when nobody visits: the first visit after that is slow. |
 
@@ -115,7 +115,7 @@ How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md). Measured cost: 
 
 ## Make your own film (about 30 minutes)
 
-**Try it first, no install:** [geter-studio.onrender.com](https://geter-studio.onrender.com) plays the film shot by shot and makes one shot of your own with your free keys: pick a look (painted, cartoon, comic, clay), a voice (nostalgic, cheerful, dramatic, excited), Amharic or English, a camera move and a mood, then save it as an AI-labelled video recorded in your browser (the `studio/` web app, in Docker on Render's free plan; a step-by-step key guide is on the page).
+**Try it first, no install:** [geter-studio.onrender.com](https://geter-studio.onrender.com) plays the film shot by shot and makes one shot of your own with your free keys: pick a look (painted, cartoon, comic, clay), a voice (nostalgic, cheerful, dramatic, excited), a line in Amharic or English (detected from the text), a camera move and a mood, then save it as an AI-labelled video recorded in your browser (the `studio/` web app, in Docker on Render's free plan; a step-by-step key guide is on the page).
 
 1. **Set up** with the Quick start above, and put your free Gemini and Cloudflare keys in `.env`.
 2. **Write your story** in `storyboard.json`: for each shot an `image_prompt`, a `motion_prompt` ("slow push-in", "pan left to right", "static"...) and one line of `narration.text`, in any language Gemini TTS speaks. Run `py -m pipeline validate` until it is clean.

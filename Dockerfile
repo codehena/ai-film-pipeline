@@ -31,9 +31,10 @@ USER studio
 
 # 7. Hosting sites (Render) choose the port through $PORT; 8000 when run locally.
 #    0.0.0.0 = accept connections from outside the container.
-#    The visitor's IP is read by studio/main.py:client_ip from the X-Forwarded-For entry
-#    our own proxies added (Cloudflare, then Render). No --forwarded-allow-ips='*': that made uvicorn
-#    trust the FIRST entry, which the visitor can write (FAILURES.md F-27).
+#    The visitor's IP is read by studio/main.py:client_ip from Cloudflare's
+#    CF-Connecting-IP, not X-Forwarded-For (the visitor can write that, F-27).
+#    --workers 1: uvicorn otherwise starts $WEB_CONCURRENCY processes, each with its own
+#    rate-limit counter (F-27), and every extra process costs RAM on a 512 MB plan.
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,os; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8000\")}/health')"
-CMD ["sh", "-c", "uvicorn studio.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn studio.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
