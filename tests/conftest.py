@@ -27,3 +27,15 @@ def board():
 def real_board():
     """The real storyboard.json at the repository root."""
     return load_json(config.STORYBOARD)
+
+
+def pytest_runtest_logreport(report):
+    """On GitHub Actions, report each failing test as an annotation (file, line, error),
+    so a failure can be read on the run's page without opening the full log."""
+    import os
+    if not (os.environ.get("GITHUB_ACTIONS") and report.failed):
+        return
+    path, line, _ = report.location
+    message = str(report.longrepr).strip().splitlines()[-1] if report.longrepr else "failed"
+    message = message.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
+    print(f"\n::error file={path},line={(line or 0) + 1},title={report.nodeid}::{message}", flush=True)
