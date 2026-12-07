@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from pipeline import music
+from pipeline import beats, music
 from pipeline.common import config
 from pipeline.common.storyboard import load_storyboard
 from pipeline.render import move_for
@@ -124,6 +124,26 @@ MOTIONS = {name: move_dict({"video": {}, "motion_prompt": name})
            for name in ("push-in", "pull-back", "pan left to right", "pan right to left", "static")}
 
 
+def film_pictures(shot: dict) -> list[dict]:
+    """The pictures the film really shows for a shot, in order, each from the word it lands on.
+
+    Read the same way the film is cut (pipeline/assemble.py): a shot may borrow another
+    shot's picture (`video.still.from`), and a shot with `beats` changes picture on a chosen
+    word. `at` is where that word starts, as a share (0-1) of the spoken line
+    (beats.word_starts). The page once showed only one picture per shot, and an unused one
+    for shot 9 (FAILURES.md F-37).
+    """
+    words = shot["narration"]["text"].split()
+    starts = beats.word_starts(shot["narration"]["text"])
+    out = []
+    for unit in beats.visual_units(shot):
+        source = (unit["video"].get("still") or {}).get("from") or unit["id"]
+        at = 0.0 if unit is shot else starts[min(unit["from_word"], len(words) - 1)]
+        out.append({"id": unit["id"], "url": f"/static/film/{source}.jpg",
+                    "move": move_dict(unit), "at": round(at, 4)})
+    return out
+
+
 @app.get("/api/film")
 def film():
     """Everything the page shows about the film, read from the real storyboard."""
@@ -139,7 +159,8 @@ def film():
                   for m in music.MOODS for v in music.VERSIONS
                   if music.mood_path(m, v).exists()],   # the ready-made library
         "shots": [{"id": s["id"],
-                   "still_url": f"/static/film/{s['id']}.jpg",
+                   "still_url": film_pictures(s)[0]["url"],
+                   "pictures": film_pictures(s),
                    "audio_url": f"/static/film/{s['id']}.mp3",   # the film's own narration
                    "image_prompt": s["image_prompt"],
                    "motion_prompt": s["motion_prompt"],

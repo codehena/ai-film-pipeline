@@ -41,6 +41,22 @@ function frameTransform(zoom, drift) {
   return `scale(${zoom}) translateX(${((0.5 - d) * 100).toFixed(3)}%)`;
 }
 
+// When each picture of a shot starts and ends, in seconds. Mirrors pipeline/beats.py
+// unit_bounds: a picture lands LEAD_S before its word, never sooner than MIN_BEAT_S after
+// the one before, and leaves room for the pictures still to come.
+const LEAD_S = 0.15, MIN_BEAT_S = 0.8;
+function pictureSpans(pictures, voiceSeconds, seconds) {
+  const starts = [0];
+  pictures.slice(1).forEach((p, k) => {
+    const remaining = pictures.length - (k + 1);
+    let t = p.at * voiceSeconds - LEAD_S;
+    t = Math.max(t, starts[starts.length - 1] + MIN_BEAT_S);
+    t = Math.min(t, seconds - MIN_BEAT_S * remaining);
+    starts.push(t);
+  });
+  return starts.map((t, i) => [t, i + 1 < starts.length ? starts[i + 1] : seconds]);
+}
+
 function makePlayer(root, { label = "" } = {}) {
   root.innerHTML = `
     <div class="screen">
@@ -88,12 +104,15 @@ function makePlayer(root, { label = "" } = {}) {
 
   function load(s) {
     stop();
-    shot = s;
-    img.src = s.image;
+    // A film shot may show several pictures, each from a chosen word (s.pictures, from
+    // /api/film); a studio shot is one picture.
+    shot = { ...s, pictures: s.pictures || [{ url: s.image, move: s.move, at: 0 }] };
+    shot.pictures.slice(1).forEach(p => { new Image().src = p.url; });   // ready before their word
+    img.src = shot.pictures[0].url;
     img.alt = s.subtitle || "AI keyframe";
     $(".am", subs).textContent = s.text || "";
     $(".en", subs).textContent = s.subtitle || "";
-    img.style.transform = frameTransform(s.move.zoom[0], s.move.drift[0]);
+    img.style.transform = frameTransform(shot.pictures[0].move.zoom[0], shot.pictures[0].move.drift[0]);
     bar.style.width = "0";
     if (s.label) setLabel(s.label);
   }
@@ -119,21 +138,30 @@ function makePlayer(root, { label = "" } = {}) {
     }
     if (!isFinite(audio.duration)) await new Promise(r => audio.addEventListener("loadedmetadata", r, { once: true }));
     const seconds = Math.max(audio.duration + 0.8, 3.5);   // a beat after the voice, like the film
-    const { zoom, drift } = shot.move;
-    const frames = reduceMotion
-      ? [{ transform: frameTransform(zoom[0], drift[0]) }, { transform: frameTransform(zoom[0], drift[0]) }]
-      : [{ transform: frameTransform(zoom[0], drift[0]) }, { transform: frameTransform(zoom[1], drift[1]) }];
-    anim = img.animate(frames, { duration: seconds * 1000, easing: "linear", fill: "forwards" });
+    const spans = pictureSpans(shot.pictures, audio.duration, seconds);
     subs.classList.add("on");
+    let spanStart = 0;
     const tick = () => {
       if (!anim) return;
-      bar.style.width = `${Math.min(100, (anim.currentTime / (seconds * 1000)) * 100)}%`;
-      if (shot.music) bed.volume = BED_VOLUME * Math.max(0, Math.min(1, (seconds * 1000 - anim.currentTime) / 1500));
+      const ms = spanStart * 1000 + (anim.currentTime || 0);
+      bar.style.width = `${Math.min(100, (ms / (seconds * 1000)) * 100)}%`;
+      if (shot.music) bed.volume = BED_VOLUME * Math.max(0, Math.min(1, (seconds * 1000 - ms) / 1500));
       raf = requestAnimationFrame(tick);
     };
-    tick();
-    try { await anim.finished; } catch { return false; }   // cancelled
-    if (mine !== run) return false;
+    // each picture moves its own way over its own span, as each is its own segment in the film
+    for (const [i, p] of shot.pictures.entries()) {
+      const [t0, t1] = spans[i];
+      spanStart = t0;
+      if (!img.src.endsWith(p.url)) img.src = p.url;
+      const { zoom, drift } = p.move;
+      const frames = reduceMotion
+        ? [{ transform: frameTransform(zoom[0], drift[0]) }, { transform: frameTransform(zoom[0], drift[0]) }]
+        : [{ transform: frameTransform(zoom[0], drift[0]) }, { transform: frameTransform(zoom[1], drift[1]) }];
+      anim = img.animate(frames, { duration: (t1 - t0) * 1000, easing: "linear", fill: "forwards" });
+      if (i === 0) tick();
+      try { await anim.finished; } catch { return false; }   // cancelled
+      if (mine !== run) return false;
+    }
     cancelAnimationFrame(raf);
     bed.pause();
     bar.style.width = "100%";
@@ -153,7 +181,7 @@ let film = null;
 let lastShot = null;           // the studio shot on the player, for "Save as video"
 
 function asShot(s) {
-  return { image: s.still_url, audio: s.audio_url, move: s.move, text: s.text,
+  return { image: s.still_url, pictures: s.pictures, audio: s.audio_url, move: s.move, text: s.text,
            subtitle: s.subtitle, label: `Shot ${s.id.slice(1)} of 10 · ${s.motion_prompt}` };
 }
 

@@ -142,7 +142,9 @@ One FastAPI app in one Docker image on Render's free plan (512 MB RAM, 0.1 CPU).
 ```
 GET  /            the page (studio/static/)          GET /health   for Render's health check
 GET  /api/film    the film's shots, camera moves, mood tracks, measured numbers (from runs.jsonl),
-                  and the keyless example if one was made (scripts/make_example.py)
+                  and the keyless example if one was made (scripts/make_example.py).
+                  Each shot's pictures follow the film's own cut rules: borrowed stills and
+                  beats with the word they land on (beats.py, F-37)
 POST /api/shot    one shot with the visitor's keys:
    Pydantic (models.py): spaces stripped, prompt 3–400 chars, line 1–300, keys 1–200,
                          look / tone from fixed lists; no photo requests (models.PHOTO_WORDS);

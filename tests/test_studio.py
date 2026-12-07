@@ -73,6 +73,41 @@ def test_film_lists_all_ten_shots_with_their_files_and_moves(studio):
     assert fakes.calls == []
 
 
+def test_film_pictures_are_the_ones_the_film_cuts_to(studio):
+    """Each shot shows the pictures the film really shows, in order (FAILURES.md F-37).
+
+    The page once showed an unused picture for shot 9 (the film borrows shot 8's) and
+    only the first picture of shots that change picture on a word (2, 3 and 10)."""
+    from pipeline import beats
+    from pipeline.common.storyboard import load_storyboard
+    client, _, _ = studio
+    board = {s["id"]: s for s in load_storyboard()["shots"]}
+    shots = {s["id"]: s for s in client.get("/api/film").json()["shots"]}
+    for sid, s in shots.items():
+        units = beats.visual_units(board[sid])
+        assert [p["id"] for p in s["pictures"]] == [u["id"] for u in units]
+        assert s["still_url"] == s["pictures"][0]["url"]
+        assert s["pictures"][0]["at"] == 0
+        ats = [p["at"] for p in s["pictures"]]
+        assert ats == sorted(ats) and all(0 <= a < 1 for a in ats)
+        for p in s["pictures"]:
+            assert client.get(p["url"]).status_code == 200
+    assert shots["s09"]["pictures"][0]["url"] == "/static/film/s08.jpg"   # borrowed, zoomed in
+    assert shots["s09"]["pictures"][0]["move"]["zoom"] == [1.15, 1.4]
+    assert [p["url"] for p in shots["s10"]["pictures"]] == ["/static/film/s10.jpg",
+                                                          "/static/film/s10-b1.jpg"]
+    assert len(shots["s02"]["pictures"]) == 4 and len(shots["s03"]["pictures"]) == 2
+
+
+def test_no_film_picture_is_on_the_site_unused(studio):
+    """Every picture in static/film is one the page shows, so no stale one can be shown."""
+    client, _, _ = studio
+    used = {p["url"].rsplit("/", 1)[1] for s in client.get("/api/film").json()["shots"]
+            for p in s["pictures"]}
+    on_disk = {p.name for p in (Path(main.__file__).parent / "static" / "film").glob("*.jpg")}
+    assert on_disk == used
+
+
 def test_motion_choices_match_the_films_render_moves(studio):
     client, _, _ = studio
     motions = client.get("/api/film").json()["motions"]
